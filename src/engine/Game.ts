@@ -164,8 +164,23 @@ export class MeridianGame {
       });
   }
 
-  private buildLocation(id: string, grassTexture?: THREE.Texture) {
+  private disposeLocation() {
+    this.environmentRoot.traverse(object => {
+      if (!(object instanceof THREE.Mesh)) return;
+      object.geometry.dispose();
+      const materials = Array.isArray(object.material) ? object.material : [object.material];
+      for (const material of materials) {
+        for (const value of Object.values(material)) {
+          if (value instanceof THREE.Texture) value.dispose();
+        }
+        material.dispose();
+      }
+    });
     this.environmentRoot.clear();
+  }
+
+  private buildLocation(id: string, grassTexture?: THREE.Texture) {
+    this.disposeLocation();
     this.locationId = id;
     const groundMaterial = id === 'kitano' && grassTexture
       ? new THREE.MeshStandardMaterial({ color: '#a2a99a', map: grassTexture, roughness: 1 })
