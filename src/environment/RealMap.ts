@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 
 const CENTER = { lat: 35.218, lon: 139.039 }; // Hakone Pass, Japan
-const ZOOM = 14;
+const ZOOM = 16;
 const TILE_SIZE = 256;
 const GRID = 3;
-const SEGMENTS = 220;
+const SEGMENTS = 640;
 
 function tileXY(lat: number, lon: number, zoom: number) {
   const n = 2 ** zoom, x = (lon + 180) / 360 * n;
@@ -58,7 +58,6 @@ function mapPixel(lat: number, lon: number, tileOrigin: {x:number;y:number}) {
 export async function createRealMap(scene: THREE.Scene) {
   const centerTile = tileXY(CENTER.lat, CENTER.lon, ZOOM);
   const origin = { x: Math.floor(centerTile.x) - 1, y: Math.floor(centerTile.y) - 1 };
-  const bboxTiles = { west: origin.x, north: origin.y, east: origin.x + GRID, south: origin.y + GRID };
   const imagePromise = tileMosaic(
     (x, y, z) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`,
     origin.x, origin.y
