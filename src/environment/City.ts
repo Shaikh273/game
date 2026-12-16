@@ -5,85 +5,108 @@ function seeded(seed: number) {
   return () => { value = (value * 1664525 + 1013904223) >>> 0; return value / 4294967296; };
 }
 
-/** Procedural Kitano valley: low-rise Japanese town, hillside silhouettes and road furniture. */
+/** Rural Japanese roadside: farm buildings, greenhouse, utility lines and road furniture. */
 export function createCity(scene: THREE.Scene) {
-  const random = seeded(441207);
-  const dummy = new THREE.Object3D();
-  const buildingGeo = new THREE.BoxGeometry(1, 1, 1);
-  const buildingMat = new THREE.MeshStandardMaterial({ color: '#777b78', roughness: .92, vertexColors: true });
-  const buildings = new THREE.InstancedMesh(buildingGeo, buildingMat, 430);
-  const buildingColors = ['#777b78','#8b8980','#6b7472','#a39a88','#596a69','#938e82'].map(c => new THREE.Color(c));
-  for (let i=0;i<430;i++) {
-    const side = i % 2 ? -1 : 1;
-    const depth = 15 + random()*95;
-    const width = 5 + random()*13;
-    const height = 5 + random()*random()*30;
-    const z = (random()-.5)*1120;
-    dummy.position.set(side*depth,height/2-.1,z);
-    dummy.scale.set(width,height,5+random()*13);
-    dummy.rotation.y = (random()-.5)*.12;
-    dummy.updateMatrix();
-    buildings.setMatrixAt(i,dummy.matrix);
-    buildings.setColorAt(i,buildingColors[Math.floor(random()*buildingColors.length)]);
+  const random = seeded(441207), dummy = new THREE.Object3D();
+  const poleMat = new THREE.MeshStandardMaterial({ color: '#343b3a', metalness: .42, roughness: .55 });
+  const woodMat = new THREE.MeshStandardMaterial({ color: '#5b4938', roughness: .94 });
+  const plaster = ['#b8b3a4', '#c7c2b1', '#918f83'].map(color => new THREE.MeshStandardMaterial({ color, roughness: .88 }));
+  const roofMat = new THREE.MeshStandardMaterial({ color: '#343b3d', roughness: .78 });
+  const glass = new THREE.MeshPhysicalMaterial({ color: '#b8d0d0', roughness: .28, metalness: .12, transmission: .22, transparent: true, opacity: .56, side: THREE.DoubleSide });
+  const windowMat = new THREE.MeshStandardMaterial({ color: '#d5c59f', emissive: '#8b7954', emissiveIntensity: .28 });
+  const houses: THREE.Group[] = [];
+  for (let i = 0; i < 16; i++) {
+    const side = i % 2 ? -1 : 1, z = -520 + i * 68 + random() * 25;
+    const house = new THREE.Group(), w = 5 + random() * 3, h = 3.1 + random() * 1.1, d = 5 + random() * 4;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), plaster[i % plaster.length]);
+    body.position.y = h / 2; body.castShadow = true; body.receiveShadow = true; house.add(body);
+    const roofShape = new THREE.Shape();
+    roofShape.moveTo(-w * .62, 0); roofShape.lineTo(0, 1.9); roofShape.lineTo(w * .62, 0); roofShape.closePath();
+    const roof = new THREE.Mesh(new THREE.ExtrudeGeometry(roofShape, { depth: d + .55, bevelEnabled: true, bevelSegments: 2, bevelSize: .08, bevelThickness: .08 }), roofMat);
+    roof.position.set(0, h - .05, -d / 2 - .27); roof.castShadow = true; house.add(roof);
+    for (const x of [-w * .27, w * .27]) {
+      const win = new THREE.Mesh(new THREE.BoxGeometry(.82, .9, .07), windowMat);
+      win.position.set(x, 1.8, d / 2 + .045); house.add(win);
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(.92, 1.02, .09), woodMat);
+      frame.position.copy(win.position); frame.position.z += .025; frame.scale.z = .35; house.add(frame);
+    }
+    house.position.set(side * (19 + random() * 35), 0, z);
+    house.rotation.y = (random() - .5) * .18;
+    scene.add(house); houses.push(house);
   }
-  buildings.castShadow = true; buildings.receiveShadow = true; scene.add(buildings);
 
-  // Warm window grids on the closest buildings, instanced to keep draw calls low.
-  const windowGeo = new THREE.BoxGeometry(.42,.62,.035);
-  const windowMat = new THREE.MeshBasicMaterial({ color:'#e7c99a' });
-  const windows = new THREE.InstancedMesh(windowGeo,windowMat,1500);
-  let wi=0;
-  for (let i=0;i<115;i++) {
-    const side=i%2?-1:1, x=side*(17+random()*28), z=(random()-.5)*1050;
-    const floors=2+Math.floor(random()*5), columns=2+Math.floor(random()*4);
-    for(let f=0;f<floors;f++) for(let c=0;c<columns;c++) {
-      if(wi>=1500) break;
-      dummy.position.set(x+side*(c-columns/2)*1.35,1.5+f*2.35,z+(c-columns/2)*1.7);
-      dummy.updateMatrix(); windows.setMatrixAt(wi++,dummy.matrix);
+  // A long arched greenhouse with translucent glazing and repeating structural ribs.
+  const greenhouse = new THREE.Group();
+  const shellShape = new THREE.Shape();
+  shellShape.moveTo(-4.8, 0); shellShape.lineTo(-4.8, 3.4);
+  shellShape.quadraticCurveTo(-4.8, 6.5, 0, 6.5);
+  shellShape.quadraticCurveTo(4.8, 6.5, 4.8, 3.4);
+  shellShape.lineTo(4.8, 0); shellShape.closePath();
+  const shell = new THREE.Mesh(new THREE.ExtrudeGeometry(shellShape, { depth: 44, bevelEnabled: false, steps: 1 }), glass);
+  shell.position.set(-4.8, 0, -22); shell.receiveShadow = true; greenhouse.add(shell);
+  const ribGeo = new THREE.TorusGeometry(4.8, .055, 7, 32, Math.PI);
+  const ribMat = new THREE.MeshStandardMaterial({ color: '#9ba7a1', metalness: .68, roughness: .38 });
+  for (let z = -20; z <= 22; z += 4) {
+    const rib = new THREE.Mesh(ribGeo, ribMat);
+    rib.rotation.z = Math.PI; rib.position.set(0, 0, z); greenhouse.add(rib);
+  }
+  greenhouse.position.set(36, 0, -175); scene.add(greenhouse);
+
+  // Wooden fence sections along the fields.
+  const fence = new THREE.Group();
+  const railGeo = new THREE.BoxGeometry(.12, .13, 8);
+  for (const side of [-1, 1]) for (let z = -540; z < 540; z += 8) {
+    const x = side * 12.5;
+    for (const y of [.55, 1.05]) {
+      const rail = new THREE.Mesh(railGeo, woodMat);
+      rail.position.set(x, y, z); fence.add(rail);
+    }
+    const post = new THREE.Mesh(new THREE.BoxGeometry(.16, 1.35, .16), woodMat);
+    post.position.set(x, .65, z); fence.add(post);
+  }
+  scene.add(fence);
+
+  // Utility poles and sagging overhead wires create the distinctive rural-road skyline.
+  const poleGeo = new THREE.CylinderGeometry(.075, .12, 9.5, 9);
+  const insulatorMat = new THREE.MeshStandardMaterial({ color: '#272d30', roughness: .6 });
+  const poles: THREE.Vector3[] = [];
+  for (let z = -530; z <= 530; z += 34) {
+    const side = -1, x = side * 10.8;
+    const pole = new THREE.Mesh(poleGeo, poleMat);
+    pole.position.set(x, 4.65, z); pole.castShadow = true; scene.add(pole);
+    const cross = new THREE.Mesh(new THREE.BoxGeometry(2.1, .12, .14), woodMat);
+    cross.position.set(x, 8.7, z); scene.add(cross);
+    for (const dx of [-.75, 0, .75]) {
+      const ins = new THREE.Mesh(new THREE.CylinderGeometry(.045, .045, .28, 8), insulatorMat);
+      ins.position.set(x + dx, 8.9, z); scene.add(ins);
+    }
+    poles.push(new THREE.Vector3(x, 9.1, z));
+  }
+  for (let i = 0; i < poles.length - 1; i++) {
+    for (const dx of [-.75, 0, .75]) {
+      const a = poles[i].clone().add(new THREE.Vector3(dx, 0, 0));
+      const b = poles[i + 1].clone().add(new THREE.Vector3(dx, 0, 0));
+      const mid = a.clone().lerp(b, .5); mid.y -= 1.1;
+      const curve = new THREE.QuadraticBezierCurve3(a, mid, b);
+      const wire = new THREE.Mesh(new THREE.TubeGeometry(curve, 12, .018, 5, false), new THREE.MeshStandardMaterial({ color: '#252b2d', metalness: .6, roughness: .5 }));
+      scene.add(wire);
     }
   }
-  windows.count=wi; scene.add(windows);
 
-  // Layered mountain ridges close the valley at the horizon.
-  const ridgeMat = [new THREE.MeshStandardMaterial({color:'#344b48',roughness:1}),new THREE.MeshStandardMaterial({color:'#405b55',roughness:1}),new THREE.MeshStandardMaterial({color:'#536a61',roughness:1})];
-  for(let layer=0;layer<3;layer++) {
-    const points: THREE.Vector2[]=[];
-    const count=90;
-    for(let i=0;i<=count;i++) {
-      const x=-650+i*(1300/count);
-      const h=48+random()*38+Math.sin(i*.18+layer)*17+Math.sin(i*.047)*24;
-      points.push(new THREE.Vector2(x,h));
-    }
-    const shape=new THREE.Shape(); shape.moveTo(points[0].x,0);
-    for(const p of points) shape.lineTo(p.x,p.y);
-    shape.lineTo(650,0); shape.closePath();
-    const geo=new THREE.ShapeGeometry(shape,1);
-    const mesh=new THREE.Mesh(geo,ridgeMat[layer]);
-    mesh.position.set(0,layer*2-1,-570-layer*65);
-    mesh.rotation.y=0;
-    mesh.receiveShadow=true; scene.add(mesh);
+  // Sparse road signs and warm roadside lamps, not an urban skyline.
+  const lampMat = new THREE.MeshStandardMaterial({ color: '#fff0ce', emissive: '#ffcf8a', emissiveIntensity: 1.1 });
+  for (let z = -510; z <= 510; z += 74) {
+    const side = z % 2 ? 1 : -1, x = side * 8.8;
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(.045, .065, 6.8, 8), poleMat);
+    post.position.set(x, 3.4, z); scene.add(post);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(.48, .13, .22), lampMat);
+    head.position.set(x - side * .18, 6.78, z); scene.add(head);
   }
-
-  // Street lamps: curved arms and emissive lanterns.
-  const poleMat=new THREE.MeshStandardMaterial({color:'#303a3b',metalness:.72,roughness:.35});
-  const lampMat=new THREE.MeshStandardMaterial({color:'#fff0ce',emissive:'#ffcf8a',emissiveIntensity:1.7});
-  const poles=new THREE.InstancedMesh(new THREE.CylinderGeometry(.065,.095,7.2,8),poleMat,150);
-  const lamps=new THREE.InstancedMesh(new THREE.BoxGeometry(.55,.12,.28),lampMat,150);
-  let li=0;
-  for(let z=-560;z<=560;z+=15) for(const side of [-1,1]) {
-    if(random()>.74||li>=150) continue;
-    dummy.position.set(side*8.9,3.6,z); dummy.updateMatrix(); poles.setMatrixAt(li,dummy.matrix);
-    dummy.position.set(side*8.55,7.12,z); dummy.scale.setScalar(1); dummy.updateMatrix(); lamps.setMatrixAt(li,dummy.matrix); li++;
+  for (let i = 0; i < 22; i++) {
+    const side = i % 2 ? 1 : -1, z = -500 + i * 47;
+    const signPost = new THREE.Mesh(new THREE.BoxGeometry(.1, 1.7, .1), poleMat);
+    signPost.position.set(side * 9.2, .85, z); scene.add(signPost);
+    const sign = new THREE.Mesh(new THREE.BoxGeometry(1.25, .72, .08), new THREE.MeshStandardMaterial({ color: '#31564c', roughness: .65 }));
+    sign.position.set(side * 9.2, 1.85, z); scene.add(sign);
   }
-  poles.count=li; lamps.count=li; scene.add(poles,lamps);
-
-  // Roadside guardrail reflectors and sparse signboards.
-  const signPosts=new THREE.InstancedMesh(new THREE.BoxGeometry(.12,2.4,.12),poleMat,54);
-  const signs=new THREE.InstancedMesh(new THREE.BoxGeometry(1.8,1.05,.12),new THREE.MeshStandardMaterial({color:'#234b48',roughness:.65}),54);
-  for(let i=0;i<54;i++) {
-    const side=i%2?-1:1,z=-530+i*20;
-    dummy.position.set(side*11,1.2,z); dummy.updateMatrix(); signPosts.setMatrixAt(i,dummy.matrix);
-    dummy.position.set(side*11,2.55,z); dummy.updateMatrix(); signs.setMatrixAt(i,dummy.matrix);
-  }
-  scene.add(signPosts,signs);
 }

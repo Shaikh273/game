@@ -1,17 +1,15 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createForest } from '../environment/Forest';
-import { createRoad } from '../environment/Road';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createCar } from '../vehicles/Car';
-import { createCity } from '../environment/City';
-import { createTraffic } from '../vehicles/Traffic';
+import { createRealMap } from '../environment/RealMap';
 import { WorldEffects } from '../environment/WorldEffects';
 import { DrivingAudio } from './DrivingAudio';
 
 export class MeridianGame {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(56, 1, 0.1, 2600);
+  private camera = new THREE.PerspectiveCamera(56, 1, 0.1, 8000);
   private car!: THREE.Group;
   private carLoader = new GLTFLoader();
   private loadedCarUrl?: string;
@@ -37,17 +35,21 @@ export class MeridianGame {
   private lateralVelocity = 0;
   onReady: () => void = () => {};
   onSpeed: (speed: number) => void = () => {};
+  onGear: (gear: string) => void = () => {};
 
   constructor(private canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.18;
+    this.renderer.toneMappingExposure = 1.08;
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmrem.dispose();
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.6));
     this.scene.background = new THREE.Color('#6b8589');
-    this.scene.fog = new THREE.FogExp2('#718589', 0.006);
+    this.scene.fog = new THREE.FogExp2('#718589', 0.00018);
     this.camera.position.set(7, 4.3, 10);
     this.camera.lookAt(0, 1, 0);
     this.buildWorld();
@@ -65,7 +67,7 @@ export class MeridianGame {
     const sun = new THREE.DirectionalLight(0xffd9b4, 3.1);
     sun.position.set(-55, 85, 42);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.mapSize.set(4096, 4096);
     sun.shadow.camera.left = -65; sun.shadow.camera.right = 65;
     sun.shadow.camera.top = 80; sun.shadow.camera.bottom = -80;
     sun.shadow.bias = -0.0002;
@@ -76,26 +78,22 @@ export class MeridianGame {
     const lowFill = new THREE.PointLight(0x9fc4c2, 24, 95, 2);
     lowFill.position.set(-12, 7, -28); this.scene.add(lowFill);
 
-    const groundMat = new THREE.MeshStandardMaterial({ color: '#27352d', roughness: 1 });
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(1800, 1800), groundMat);
-    ground.rotation.x = -Math.PI / 2; ground.position.y = -0.16; ground.receiveShadow = true; this.scene.add(ground);
-    createRoad(this.scene);
-    createForest(this.scene);
-    createCity(this.scene);
-    this.traffic = createTraffic(this.scene);
+    // Real terrain, satellite imagery and mapped roads replace the synthetic test world.
+    const mapReady = createRealMap(this.scene);
+    this.traffic = [];
     this.effects = new WorldEffects(this.scene);
     this.car = createCar();
-    this.car.position.set(0, 0.02, 5.2);
+    this.car.position.set(0, 0.18, 0);
     this.scene.add(this.car);
     this.wheelGroups = this.car.userData.wheels ?? [];
     this.frontWheels = this.car.userData.frontWheels ?? [];
     this.brakeLightMaterial = this.car.userData.taillightMaterial;
     this.updateAtmosphere();
     // Load the real BMW M4 GLB by default; the procedural car is only a fallback.
-    void this.selectCar('/assets/cars/bmw-m4-widebody.glb')
+    void Promise.all([mapReady, this.selectCar('/assets/cars/bmw-m4-widebody.glb')])
       .then(() => this.onReady())
       .catch(error => {
-        console.error('Default BMW M4 model failed to load; using fallback vehicle.', error);
+        console.error('Real map or BMW model failed to load.', error);
         this.onReady();
       });
   }
@@ -125,10 +123,12 @@ export class MeridianGame {
     const bounds = new THREE.Box3().setFromObject(model);
     const size = bounds.getSize(new THREE.Vector3());
     const center = bounds.getCenter(new THREE.Vector3());
-    const targetLength = 4.6;
+    const targetLength = 4.35;
     const scale = targetLength / Math.max(size.x, size.z);
     model.scale.setScalar(scale);
     model.position.set(-center.x * scale, -bounds.min.y * scale + 0.02, -center.z * scale);
+    // This BMW asset is authored facing +Z; the game drives forward along -Z.
+    model.rotation.y = Math.PI;
     model.traverse(object => {
       if (object instanceof THREE.Mesh) {
         object.castShadow = true;
@@ -141,7 +141,7 @@ export class MeridianGame {
     if (this.car) this.scene.remove(this.car);
     this.car = new THREE.Group();
     this.car.add(model);
-    this.car.position.set(0, 0.02, 5.2);
+    this.car.position.set(0, 0.18, 0);
     this.scene.add(this.car);
     this.wheelGroups = [];
     this.frontWheels = [];
@@ -162,9 +162,9 @@ export class MeridianGame {
 
   private updateAtmosphere() {
     const presets: Record<string, { sky: string; fog: string; density: number; exposure: number; sun: number }> = {
-      dusk: { sky: '#71888c', fog: '#7b9090', density: 0.006, exposure: 1.18, sun: 3.1 },
-      day: { sky: '#a4c5ce', fog: '#a4c5ce', density: 0.0032, exposure: 1.32, sun: 3.7 },
-      mist: { sky: '#a0aeaa', fog: '#a0aeaa', density: 0.012, exposure: 1.05, sun: 1.7 }
+      dusk: { sky: '#71888c', fog: '#7b9090', density: 0.00018, exposure: 1.08, sun: 3.1 },
+      day: { sky: '#a4c5ce', fog: '#a4c5ce', density: 0.00012, exposure: 1.22, sun: 3.7 },
+      mist: { sky: '#a0aeaa', fog: '#a0aeaa', density: 0.00065, exposure: 1.02, sun: 1.7 }
     };
     const p = presets[this.atmosphere] ?? presets.dusk;
     this.scene.background = new THREE.Color(p.sky);
@@ -191,8 +191,17 @@ export class MeridianGame {
     const boosting = this.driving && this.keys.has('shift') && throttle && this.boost > 0;
     if (boosting) this.boost = Math.max(0, this.boost - 24 * dt);
     else this.boost = Math.min(100, this.boost + 8 * dt);
-    if (throttle) this.speed = Math.min(boosting ? 360 : 300, this.speed + (boosting ? 168 : 112) * dt);
-    else this.speed = Math.max(0, this.speed - (brake || handbrake ? 190 : 4.5) * dt);
+    if (throttle) {
+      if (this.speed < 0) this.speed = Math.min(0, this.speed + 190 * dt);
+      else this.speed = Math.min(boosting ? 360 : 300, this.speed + (boosting ? 168 : 112) * dt);
+    } else if (brake) {
+      if (this.speed > 1) this.speed = Math.max(0, this.speed - 190 * dt);
+      else this.speed = Math.max(-55, this.speed - 45 * dt);
+    } else if (handbrake) {
+      this.speed = THREE.MathUtils.damp(this.speed, 0, 8, dt);
+    } else {
+      this.speed = THREE.MathUtils.damp(this.speed, 0, .035, dt);
+    }
     const targetSteer = left ? 1 : right ? -1 : 0;
     this.steering = THREE.MathUtils.damp(this.steering, targetSteer, 8.5, dt);
     if (this.driving) {
@@ -204,8 +213,8 @@ export class MeridianGame {
       const forward = new THREE.Vector3(Math.sin(this.car.rotation.y), 0, Math.cos(this.car.rotation.y));
       this.car.position.addScaledVector(forward, -this.speed * dt * (offRoad ? .105 : .17));
       this.car.position.x += this.lateralVelocity * dt;
-      if (this.car.position.z < -560) this.car.position.z = 560;
-      if (this.car.position.z > 560) this.car.position.z = -560;
+      if (this.car.position.z < -2850) this.car.position.z = 2850;
+      if (this.car.position.z > 2850) this.car.position.z = -2850;
       this.car.position.x = THREE.MathUtils.clamp(this.car.position.x, -8.8, 8.8);
       if (offRoad) this.speed = Math.max(0, this.speed - 18 * dt);
     }
@@ -221,19 +230,27 @@ export class MeridianGame {
     for (const wheel of this.wheelGroups) wheel.rotation.x -= this.speed * dt * 0.12;
     for (const wheel of this.frontWheels) wheel.rotation.y = -this.steering * .34;
     if (this.brakeLightMaterial) this.brakeLightMaterial.emissiveIntensity = brake || handbrake ? 5.2 : 2.4;
-    const offset = this.cameraMode === 0 ? new THREE.Vector3(0, 3.35, 8.6)
-      : this.cameraMode === 1 ? new THREE.Vector3(0, 1.42, -0.05)
-      : new THREE.Vector3(0, 7.2, 13.5);
-    offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.car.rotation.y);
-    const target = this.car.position.clone().add(offset);
-    this.camera.position.lerp(target, 1 - Math.exp(-5.2 * dt));
+    if (!this.driving) {
+      // Garage/showroom framing is deliberately wider than the driving chase camera.
+      const previewPosition = this.car.position.clone().add(new THREE.Vector3(7.2, 4.0, 13.8));
+      this.camera.position.lerp(previewPosition, 1 - Math.exp(-3.2 * dt));
+    } else {
+      const offset = this.cameraMode === 0 ? new THREE.Vector3(0, 3.0, 8.6)
+        : this.cameraMode === 1 ? new THREE.Vector3(0, 1.42, -0.05)
+        : new THREE.Vector3(0, 7.2, 13.5);
+      offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.car.rotation.y);
+      const target = this.car.position.clone().add(offset);
+      this.camera.position.lerp(target, 1 - Math.exp(-5.2 * dt));
+    }
     const speedFov = this.baseFov + THREE.MathUtils.clamp(this.speed / 300, 0, 1) * 13;
     this.camera.fov = THREE.MathUtils.damp(this.camera.fov, speedFov, 3.5, dt);
     this.camera.updateProjectionMatrix();
-    const look = this.car.position.clone().add(new THREE.Vector3(0, 1.05, 0));
-    if (this.cameraMode !== 1) look.add(new THREE.Vector3(0, 0.2, -7).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.car.rotation.y));
-    else look.add(new THREE.Vector3(0, 0, -18).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.car.rotation.y));
+    const look = this.car.position.clone().add(new THREE.Vector3(0, 1.0, 0));
+    if (!this.driving) look.add(new THREE.Vector3(0, 0.15, -0.8));
+    else if (this.cameraMode !== 1) look.add(new THREE.Vector3(0, 0.15, -4.8).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.car.rotation.y));
+    else look.add(new THREE.Vector3(0, 0, -8).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.car.rotation.y));
     this.camera.lookAt(look);
-    this.onSpeed(this.speed);
+    this.onSpeed(Math.abs(this.speed));
+    this.onGear(this.speed < -0.5 ? 'R' : 'D');
   }
 }

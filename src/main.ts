@@ -8,10 +8,10 @@ root.innerHTML = `
     <div class="vignette"></div>
     <header class="topbar"><a class="brand" href="#"><span class="brand-mark">M</span><span>MERIDIAN</span></a><div class="top-meta"><span class="live-dot"></span> OPEN WORLD PROJECT <i></i> BUILD 0.1.0</div></header>
     <section class="menu" id="menu">
-      <div class="menu-kicker"><span class="line"></span> THE LONG WAY HOME</div>
+      <div class="menu-kicker"><span class="line"></span> HAKONE · MOUNTAIN PASS</div>
       <h1>Find your<br><em>own road.</em></h1>
-      <p class="intro">A quiet stretch of road. A machine built to move.<br>Nothing between you and the horizon.</p>
-      <div class="garage-panel"><div class="garage-label">CHOOSE YOUR MACHINE</div><div class="garage-controls"><select id="car-choice" aria-label="Choose a car"><option value="/assets/cars/bmw-m4-widebody.glb">BMW M4 Competition G82 Widebody</option><option value="/assets/cars/bmw-m8-widebody.glb">BMW M8 Competition Widebody</option><option value="/assets/cars/bmw-m8-competition.glb">BMW M8 Competition</option><option value="custom">Upload any car model (.glb)</option></select><label class="garage-upload" for="car-file">＋ ADD CAR</label><input id="car-file" type="file" accept=".glb" hidden></div><small id="car-status">Loading the BMW M4 Competition G82 3D model…</small></div>
+      <p class="intro">A real mountain road. A machine built to move.<br>Nothing between you and the horizon.</p>
+      <div class="garage-panel"><div class="garage-label">CHOOSE YOUR MACHINE</div><div class="garage-controls"><select id="car-choice" aria-label="Choose a car"><option value="/assets/cars/bmw-m4-widebody.glb">BMW M4 Competition G82 Widebody</option><option value="custom">Upload any car model (.glb)</option></select><label class="garage-upload" for="car-file">＋ ADD CAR</label><input id="car-file" type="file" accept=".glb" hidden></div><small id="car-status">Loading the BMW M4 Competition G82 3D model…</small></div>
       <div class="menu-actions">
         <button class="start-button" id="drive"><span>ENTER THE WORLD</span><b>↗</b></button>
         <button class="text-button" id="settings">SETTINGS <span>＋</span></button>
@@ -21,10 +21,10 @@ root.innerHTML = `
         <label>Render quality <select id="quality"><option value="1">High</option><option value="0.75">Balanced</option><option value="0.5">Performance</option></select></label>
         <label>Atmosphere <select id="atmosphere"><option value="dusk">Blue hour</option><option value="day">Daylight</option><option value="mist">Misty</option></select></label>
       </div>
-      <div class="menu-foot"><span>JAPAN · KITANO REGION</span><span>FREE ROAM / NO DESTINATION</span></div>
+      <div class="menu-foot"><span>HAKONE · KANAGAWA, JAPAN</span><span>FREE ROAM / NO DESTINATION</span></div>
     </section>
     <section class="hud" id="hud" hidden>
-      <div class="hud-location"><span class="live-dot"></span><div><small>YOU ARE EXPLORING</small><strong>KITANO FOREST ROAD</strong></div></div>
+      <div class="hud-location"><span class="live-dot"></span><div><small>YOU ARE EXPLORING</small><strong>HAKONE MOUNTAIN ROAD</strong></div></div>
       <div class="hud-top-right"><button id="camera">CAMERA <b>V</b></button><button id="pause">PAUSE <b>ESC</b></button></div>
       <div class="drive-hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>DRIVE</span><kbd>SPACE</kbd><span>HANDBRAKE</span></div>
       <div class="touch-controls" aria-label="Touch driving controls"><div class="touch-steer"><button data-key="a" aria-label="Steer left">‹</button><button data-key="d" aria-label="Steer right">›</button></div><div class="touch-pedals"><button data-key=" " class="touch-brake">BRAKE</button><button data-key="w" class="touch-accelerate">ACCELERATE</button></div></div>
@@ -40,6 +40,7 @@ const menu = document.querySelector<HTMLElement>('#menu')!;
 const hud = document.querySelector<HTMLElement>('#hud')!;
 const pauseOverlay = document.querySelector<HTMLElement>('#pause-overlay')!;
 const speed = document.querySelector<HTMLElement>('#speed')!;
+const gear = document.querySelector<HTMLElement>('.gear')!;
 
 const drive = () => { menu.hidden = true; hud.hidden = false; game.setDriving(true); };
 const carChoice = document.querySelector<HTMLSelectElement>('#car-choice')!;
@@ -86,5 +87,9 @@ document.querySelectorAll<HTMLButtonElement>('.touch-controls [data-key]').forEa
 function togglePause(value: boolean) { game.setPaused(value); pauseOverlay.hidden = !value; }
 window.addEventListener('keydown', e => { if (e.key.toLowerCase() === 'v' && !hud.hidden) game.toggleCamera(); if (e.key === 'Escape' && !menu.hidden) return; if (e.key === 'Escape' && !hud.hidden) togglePause(!game.isPaused); });
 game.onSpeed = value => speed.textContent = String(Math.round(value)).padStart(3, '0');
-game.onReady = () => { document.querySelector<HTMLElement>('#loading')!.classList.add('done'); };
+game.onGear = value => gear.textContent = value;
+game.onReady = () => {
+  document.querySelector<HTMLElement>('#loading')!.classList.add('done');
+  if (carStatus.textContent?.startsWith('Loading')) carStatus.textContent = 'BMW M4 loaded. Ready to drive.';
+};
 game.start();
