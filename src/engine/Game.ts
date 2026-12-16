@@ -132,7 +132,7 @@ export class MeridianGame {
     this.effects = new WorldEffects(this.scene);
     this.car = new THREE.Group();
     this.modelRoot = createCar();
-    this.modelRoot.position.y = -0.86;
+    this.modelRoot.position.y = -0.28;
     this.car.add(this.modelRoot);
     this.car.position.set(0, 0.76, 5.2);
     this.scene.add(this.car);
@@ -178,7 +178,7 @@ export class MeridianGame {
     const targetLength = 4.6;
     const scale = targetLength / Math.max(size.x, size.z);
     model.scale.setScalar(scale);
-    model.position.set(-center.x * scale, -bounds.min.y * scale - 0.78, -center.z * scale);
+    model.position.set(-center.x * scale, -bounds.min.y * scale - 0.28, -center.z * scale);
     const detectedWheels: THREE.Object3D[] = [];
     const detectedFrontWheels: THREE.Object3D[] = [];
     model.traverse(object => {
