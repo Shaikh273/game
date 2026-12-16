@@ -5,6 +5,7 @@ import { createCar } from '../vehicles/Car';
 import { createCity } from '../environment/City';
 import { createTraffic } from '../vehicles/Traffic';
 import { WorldEffects } from '../environment/WorldEffects';
+import { DrivingAudio } from './DrivingAudio';
 
 export class MeridianGame {
   private renderer: THREE.WebGLRenderer;
@@ -25,6 +26,7 @@ export class MeridianGame {
   private wheelGroups: THREE.Group[] = [];
   private frontWheels: THREE.Group[] = [];
   private brakeLightMaterial?: THREE.MeshStandardMaterial;
+  private audio = new DrivingAudio();
   private traffic: THREE.Group[] = [];
   private elapsed = 0;
   private effects!: WorldEffects;
@@ -102,12 +104,12 @@ export class MeridianGame {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.7) * this.quality);
   };
 
-  setDriving(value: boolean) { this.driving = value; }
+  setDriving(value: boolean) { this.driving = value; if (value) void this.audio.start(); else this.audio.stop(); }
   setVirtualKey(key: string, pressed: boolean) {
     if (pressed) this.keys.add(key.toLowerCase());
     else this.keys.delete(key.toLowerCase());
   }
-  setPaused(value: boolean) { this.paused = value; }
+  setPaused(value: boolean) { this.paused = value; this.audio.update(this.speed,false,false,value); }
   get isPaused() { return this.paused; }
   toggleCamera() { this.cameraMode = (this.cameraMode + 1) % 3; }
   setQuality(value: number) { this.quality = value; this.resize(); }
@@ -164,6 +166,7 @@ export class MeridianGame {
     }
     this.car.position.y = 0.02 + Math.sin(performance.now() * 0.004) * (this.speed > 1 ? 0.009 : 0.002);
     this.effects.update(dt,this.car.position,this.speed);
+    this.audio.update(this.speed,throttle,boosting,this.paused);
     for (const vehicle of this.traffic) {
       const data = vehicle.userData as { baseZ: number; lane: number; phase: number };
       const direction = vehicle.rotation.y === 0 ? -1 : 1;
