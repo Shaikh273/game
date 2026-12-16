@@ -72,6 +72,10 @@ export async function createRealMap(scene: THREE.Scene) {
   const centerPx = mapPixel(CENTER.lat, CENTER.lon, origin);
   const baseHeight = heightAt(elevationPixels, centerPx.x, centerPx.y);
 
+  const world = new THREE.Group();
+  let closestDistance = Infinity;
+  let closestPoint = new THREE.Vector3();
+  let roadHeading = new THREE.Vector2(0, 1);
   const texture = new THREE.CanvasTexture(imagery.canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
@@ -101,7 +105,7 @@ export async function createRealMap(scene: THREE.Scene) {
   terrainGeo.setIndex(indices); terrainGeo.computeVertexNormals();
   const terrain = new THREE.Mesh(terrainGeo, new THREE.MeshStandardMaterial({ map: texture, roughness: 1, metalness: 0 }));
   terrain.receiveShadow = true;
-  scene.add(terrain);
+  world.add(terrain);
 
   // Real road centerlines and classifications from OpenStreetMap, draped over the elevation mesh.
   const n = 2 ** ZOOM;
@@ -126,6 +130,13 @@ export async function createRealMap(scene: THREE.Scene) {
     for (let i = 0; i < way.geometry.length; i++) {
       const p = way.geometry[i], q = way.geometry[Math.min(i + 1, way.geometry.length - 1)], prev = way.geometry[Math.max(0, i - 1)];
       const a = lonLatToWorld(p.lat, p.lon), b = lonLatToWorld(q.lat, q.lon), c = lonLatToWorld(prev.lat, prev.lon);
+      const midpoint = new THREE.Vector3((a.x + b.x) / 2, 0, (a.z + b.z) / 2);
+      const distance = midpoint.length();
+      if (distance < closestDistance) {
+        closestDistance = distance;
+        closestPoint.copy(midpoint);
+        roadHeading.set(b.x - a.x, b.z - a.z).normalize();
+      }
       const dx = b.x - c.x, dz = b.z - c.z, len = Math.hypot(dx, dz) || 1;
       const nx = -dz / len * width / 2, nz = dx / len * width / 2;
       const px = mapPixel(p.lat, p.lon, origin);
@@ -143,12 +154,19 @@ export async function createRealMap(scene: THREE.Scene) {
       color: highway === 'track' ? '#6f6a5d' : '#373a39',
       roughness: .94, side: THREE.DoubleSide
     });
-    const mesh = new THREE.Mesh(geo, mat); mesh.receiveShadow = true; scene.add(mesh); roadMeshes.push(mesh);
+    const mesh = new THREE.Mesh(geo, mat); mesh.receiveShadow = true; world.add(mesh); roadMeshes.push(mesh);
   }
+
+  // Rotate the real map so the nearest mapped road segment runs along the driving axis.
+  const angle = Math.atan2(-roadHeading.x, roadHeading.y);
+  world.rotation.y = angle;
+  const shifted = closestPoint.applyAxisAngle(new THREE.Vector3(0, 1, 0), angle);
+  world.position.set(-shifted.x, 0, -shifted.z);
+  scene.add(world);
 
   const attribution = document.createElement('div');
   attribution.textContent = 'Imagery © Esri · Elevation © AWS Terrain Tiles · Map data © OpenStreetMap contributors';
   attribution.style.cssText = 'position:fixed;right:10px;bottom:8px;z-index:20;padding:5px 8px;background:#061116b8;color:#d8e4df;font:10px Manrope,Arial,sans-serif;letter-spacing:.02em;pointer-events:none';
   document.body.appendChild(attribution);
-  return { terrain, roads: roadMeshes, baseHeight, center: CENTER, attribution };
+  return { terrain, roads: roadMeshes, baseHeight, center: CENTER, attribution, world };
 }
