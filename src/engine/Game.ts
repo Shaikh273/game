@@ -35,6 +35,7 @@ export class MeridianGame {
   private lateralVelocity = 0;
   onReady: () => void = () => {};
   onSpeed: (speed: number) => void = () => {};
+  onGear: (gear: string) => void = () => {};
 
   constructor(private canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -187,8 +188,17 @@ export class MeridianGame {
     const boosting = this.driving && this.keys.has('shift') && throttle && this.boost > 0;
     if (boosting) this.boost = Math.max(0, this.boost - 24 * dt);
     else this.boost = Math.min(100, this.boost + 8 * dt);
-    if (throttle) this.speed = Math.min(boosting ? 360 : 300, this.speed + (boosting ? 168 : 112) * dt);
-    else this.speed = Math.max(0, this.speed - (brake || handbrake ? 190 : 4.5) * dt);
+    if (throttle) {
+      if (this.speed < 0) this.speed = Math.min(0, this.speed + 190 * dt);
+      else this.speed = Math.min(boosting ? 360 : 300, this.speed + (boosting ? 168 : 112) * dt);
+    } else if (brake) {
+      if (this.speed > 1) this.speed = Math.max(0, this.speed - 190 * dt);
+      else this.speed = Math.max(-55, this.speed - 45 * dt);
+    } else if (handbrake) {
+      this.speed = THREE.MathUtils.damp(this.speed, 0, 8, dt);
+    } else {
+      this.speed = THREE.MathUtils.damp(this.speed, 0, .035, dt);
+    }
     const targetSteer = left ? 1 : right ? -1 : 0;
     this.steering = THREE.MathUtils.damp(this.steering, targetSteer, 8.5, dt);
     if (this.driving) {
@@ -230,6 +240,7 @@ export class MeridianGame {
     if (this.cameraMode !== 1) look.add(new THREE.Vector3(0, 0.15, -3.2).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.car.rotation.y));
     else look.add(new THREE.Vector3(0, 0, -8).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.car.rotation.y));
     this.camera.lookAt(look);
-    this.onSpeed(this.speed);
+    this.onSpeed(Math.abs(this.speed));
+    this.onGear(this.speed < -0.5 ? 'R' : 'D');
   }
 }
