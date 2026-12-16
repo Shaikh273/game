@@ -1,25 +1,49 @@
 # MERIDIAN — Open Road
 
-A standalone browser-based driving-world prototype built with Vite, TypeScript and Three.js.
+A standalone browser-based 3D driving experience built with Vite, TypeScript and Three.js. The project is intentionally independent of Laravel or a backend.
 
 ## Requirements
+
 - Node.js 20+
 - npm
 
-## Run
+## Run locally
+
 ```bash
 npm install
 npm run dev
 ```
+
 Open http://localhost:5173.
 
 ## Controls
-- W / Up: accelerate
-- S / Down: brake
-- A,D / Left,Right: steer
-- V or CAMERA: switch camera
-- Escape: pause
 
-## Current scope
-This is the first independently generated foundation: a full-screen cinematic menu, real-time Three.js scene, procedural forest/road environment, custom-built vehicle placeholder, chase camera and basic keyboard driving. The car and environment are still prototype assets, not production photogrammetry or licensed high-detail vehicle/vegetation models. The next quality milestone is replacing these with properly licensed, detailed GLB assets, PBR texture sets and an HDR environment, then implementing suspension and wheel physics.
-# game
+| Input | Action |
+| --- | --- |
+| W / Arrow Up | Accelerate |
+| S / Arrow Down | Brake |
+| A,D / Arrow Left,Right | Steer |
+| Space | Handbrake |
+| V / CAMERA | Cycle chase, cockpit and elevated cameras |
+| Escape | Pause / resume |
+| Touch buttons | Mobile steering, brake and accelerator |
+
+## Current implementation
+
+- Full-screen cinematic menu over a live 3D scene.
+- Procedurally generated dense forest with instanced tree canopies, understory, rocks and verge trees.
+- Wet-look asphalt with procedural surface and roughness maps, road markings, guardrails and reflectors.
+- Custom widebody coupe mesh with glass, aero pieces, lighting and detailed wheel assemblies.
+- Keyboard and touch driving input, speed HUD, three camera modes, pause and atmosphere/quality settings.
+- Dusk, daylight and mist atmosphere presets.
+
+## Important asset note
+
+The world and car are generated in code. They are original procedural assets, not scans or licensed photorealistic GLB vehicle/forest packs. The wet-road material is procedural rather than a photographed PBR scan. For a genuinely photorealistic result, the next production pass must bring in high-detail, appropriately licensed GLB models, PBR texture sets and an HDR environment. No proprietary BMW model or copied reference artwork is included.
+
+## Build
+
+```bash
+npm ci
+npm run build
+```
