@@ -4,6 +4,7 @@ import { createRoad } from '../environment/Road';
 import { createCar } from '../vehicles/Car';
 import { createCity } from '../environment/City';
 import { createTraffic } from '../vehicles/Traffic';
+import { WorldEffects } from '../environment/WorldEffects';
 
 export class MeridianGame {
   private renderer: THREE.WebGLRenderer;
@@ -24,6 +25,9 @@ export class MeridianGame {
   private wheelGroups: THREE.Group[] = [];
   private traffic: THREE.Group[] = [];
   private elapsed = 0;
+  private effects!: WorldEffects;
+  private boost = 100;
+  private lateralVelocity = 0;
   onReady: () => void = () => {};
   onSpeed: (speed: number) => void = () => {};
 
@@ -70,6 +74,7 @@ export class MeridianGame {
     createForest(this.scene);
     createCity(this.scene);
     this.traffic = createTraffic(this.scene);
+    this.effects = new WorldEffects(this.scene);
     this.car = createCar();
     this.car.position.set(0, 0.02, 5.2);
     this.scene.add(this.car);
@@ -114,6 +119,7 @@ export class MeridianGame {
     this.scene.background = new THREE.Color(p.sky);
     this.scene.fog = new THREE.FogExp2(p.fog, p.density);
     this.renderer.toneMappingExposure = p.exposure;
+    this.effects?.setMode(this.atmosphere);
   }
 
   start() { this.animate(); }
@@ -131,20 +137,29 @@ export class MeridianGame {
     const left = this.driving && (this.keys.has('a') || this.keys.has('arrowleft'));
     const right = this.driving && (this.keys.has('d') || this.keys.has('arrowright'));
     const handbrake = this.driving && this.keys.has(' ');
-    if (throttle) this.speed = Math.min(300, this.speed + 112 * dt);
+    const boosting = this.driving && this.keys.has('shift') && throttle && this.boost > 0;
+    if (boosting) this.boost = Math.max(0, this.boost - 24 * dt);
+    else this.boost = Math.min(100, this.boost + 8 * dt);
+    if (throttle) this.speed = Math.min(boosting ? 360 : 300, this.speed + (boosting ? 168 : 112) * dt);
     else this.speed = Math.max(0, this.speed - (brake || handbrake ? 190 : 4.5) * dt);
     const targetSteer = left ? 1 : right ? -1 : 0;
     this.steering = THREE.MathUtils.damp(this.steering, targetSteer, 8.5, dt);
     if (this.driving) {
       const turnFactor = THREE.MathUtils.clamp(this.speed / 72, 0, 1);
-      this.car.rotation.y += this.steering * turnFactor * 1.18 * dt;
+      const offRoad = Math.abs(this.car.position.x) > 5.35;
+      const grip = handbrake ? .58 : offRoad ? .72 : 1;
+      this.car.rotation.y += this.steering * turnFactor * 1.18 * grip * dt;
+      this.lateralVelocity = THREE.MathUtils.damp(this.lateralVelocity, this.steering * this.speed * (handbrake ? .032 : .012), handbrake ? 2.2 : 5.5, dt);
       const forward = new THREE.Vector3(Math.sin(this.car.rotation.y), 0, Math.cos(this.car.rotation.y));
-      this.car.position.addScaledVector(forward, -this.speed * dt * 0.17);
-      if (this.car.position.z < -430) this.car.position.z = 430;
-      if (this.car.position.z > 430) this.car.position.z = -430;
-      this.car.position.x = THREE.MathUtils.clamp(this.car.position.x, -4.7, 4.7);
+      this.car.position.addScaledVector(forward, -this.speed * dt * (offRoad ? .105 : .17));
+      this.car.position.x += this.lateralVelocity * dt;
+      if (this.car.position.z < -560) this.car.position.z = 560;
+      if (this.car.position.z > 560) this.car.position.z = -560;
+      this.car.position.x = THREE.MathUtils.clamp(this.car.position.x, -8.8, 8.8);
+      if (offRoad) this.speed = Math.max(0, this.speed - 18 * dt);
     }
     this.car.position.y = 0.02 + Math.sin(performance.now() * 0.004) * (this.speed > 1 ? 0.009 : 0.002);
+    this.effects.update(dt,this.car.position,this.speed);
     for (const vehicle of this.traffic) {
       const data = vehicle.userData as { baseZ: number; lane: number; phase: number };
       const direction = vehicle.rotation.y === 0 ? -1 : 1;
