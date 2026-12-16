@@ -99,16 +99,20 @@ export class VehiclePhysics {
     this.speedKmh = longitudinal * 3.6;
 
     const mass = 1120;
-    const driveForce = input.throttle ? (longitudinal < -0.8 ? 5200 : 7900 * (1 - Math.min(Math.max(longitudinal, 0) / 62, 0.78))) : 0;
-    const brakeForce = input.brake ? 12500 : 0;
-    const driveDirection = longitudinal < -0.8 && input.throttle ? -1 : 1;
-    const drive = forward.clone().multiplyScalar(driveForce * driveDirection);
-    this.chassis.addForce({ x: drive.x, y: drive.y, z: drive.z }, true);
-
-    if (brakeForce > 0 && Math.abs(longitudinal) > 0.15) {
-      const braking = forward.clone().multiplyScalar(-Math.sign(longitudinal) * brakeForce);
-      this.chassis.addForce({ x: braking.x, y: braking.y, z: braking.z }, true);
+    let longitudinalForce = 0;
+    if (input.throttle) {
+      // Forward throttle brakes a reversing car before accelerating it forward.
+      longitudinalForce = longitudinal < -0.8
+        ? 11200
+        : 7900 * (1 - THREE.MathUtils.clamp(Math.max(longitudinal, 0) / 62, 0, .78));
+    } else if (input.brake) {
+      // Brake pedal becomes reverse torque only after the car has stopped.
+      longitudinalForce = longitudinal > 0.8 ? -12500 : -4200;
+    } else if (Math.abs(longitudinal) > .2) {
+      longitudinalForce = -Math.sign(longitudinal) * (180 + Math.abs(longitudinal) * 3.2);
     }
+    const drive = forward.clone().multiplyScalar(longitudinalForce);
+    this.chassis.addForce({ x: drive.x, y: drive.y, z: drive.z }, true);
 
     // Tire lateral force is applied at the chassis centre and reduced during a handbrake slide.
     const lateralGrip = input.handbrake ? 0.24 : 1;
