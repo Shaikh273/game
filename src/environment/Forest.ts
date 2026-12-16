@@ -10,19 +10,23 @@ function seeded(seed: number) {
 
 export function createForest(scene: THREE.Scene) {
   const random = seeded(91273);
-  const trunkGeometry = new THREE.CylinderGeometry(0.12, 0.24, 5.2, 7);
+  const trunkGeometry = new THREE.CylinderGeometry(0.16, 0.38, 10.8, 9);
   const trunkMaterial = new THREE.MeshStandardMaterial({ color: '#403a31', roughness: 1 });
-  const trunkCount = 720;
+  const trunkCount = 980;
   const trunks = new THREE.InstancedMesh(trunkGeometry, trunkMaterial, trunkCount);
   const canopyGeometry = [
-    new THREE.ConeGeometry(2.8, 5.1, 9, 2),
-    new THREE.ConeGeometry(2.15, 4.6, 9, 2),
-    new THREE.ConeGeometry(1.48, 4.0, 9, 2)
+    new THREE.IcosahedronGeometry(1, 2),
+    new THREE.IcosahedronGeometry(1, 2),
+    new THREE.IcosahedronGeometry(1, 2),
+    new THREE.IcosahedronGeometry(1, 2),
+    new THREE.IcosahedronGeometry(1, 2)
   ];
   const canopyMaterials = [
-    new THREE.MeshStandardMaterial({ color: '#18332c', roughness: 0.96 }),
-    new THREE.MeshStandardMaterial({ color: '#244238', roughness: 0.96 }),
-    new THREE.MeshStandardMaterial({ color: '#304c3e', roughness: 0.96 })
+    new THREE.MeshStandardMaterial({ color: '#10271f', roughness: 0.98 }),
+    new THREE.MeshStandardMaterial({ color: '#183528', roughness: 0.98 }),
+    new THREE.MeshStandardMaterial({ color: '#203e2f', roughness: 0.98 }),
+    new THREE.MeshStandardMaterial({ color: '#294735', roughness: 0.98 }),
+    new THREE.MeshStandardMaterial({ color: '#314b38', roughness: 0.98 })
   ];
   const canopies = canopyGeometry.map((geometry, i) => new THREE.InstancedMesh(geometry, canopyMaterials[i], trunkCount));
   const dummy = new THREE.Object3D();
@@ -35,16 +39,19 @@ export function createForest(scene: THREE.Scene) {
     const z = (random() - 0.5) * 1020;
     const scale = 0.62 + random() * 1.2;
     const rotation = random() * Math.PI * 2;
-    dummy.position.set(x, 2.5 * scale - 0.08, z);
+    dummy.position.set(x, 5.4 * scale - 0.08, z);
     dummy.scale.set(scale, scale * (0.85 + random() * 0.35), scale);
     dummy.rotation.set(0, rotation, 0);
     dummy.updateMatrix();
     trunks.setMatrixAt(i, dummy.matrix);
     trunks.setColorAt(i, colors[Math.floor(random() * colors.length)]);
     for (let layer = 0; layer < canopies.length; layer++) {
-      dummy.position.set(x, (4.0 + layer * 1.45) * scale, z);
-      dummy.scale.setScalar(scale * (0.92 + random() * 0.15));
-      dummy.rotation.set(0, rotation + layer * 0.23, 0);
+      const heights = [4.1, 6.3, 8.45, 10.35, 11.9];
+      const widths = [2.35, 2.45, 2.0, 1.55, 1.05];
+      const spread = 0.82 + random() * 0.34;
+      dummy.position.set(x + (random() - .5) * 1.1 * scale, heights[layer] * scale, z + (random() - .5) * 1.1 * scale);
+      dummy.scale.set(widths[layer] * scale * spread, (widths[layer] * (0.78 + random() * .35)) * scale, widths[layer] * scale * spread);
+      dummy.rotation.set((random() - .5) * .22, rotation + layer * 0.47, (random() - .5) * .2);
       dummy.updateMatrix();
       canopies[layer].setMatrixAt(i, dummy.matrix);
       canopies[layer].setColorAt(i, colors[Math.floor(random() * colors.length)]);
