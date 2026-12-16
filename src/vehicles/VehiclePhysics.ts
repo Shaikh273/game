@@ -13,7 +13,7 @@ export type VehicleInput = {
 export class VehiclePhysics {
   private world!: RAPIER.World;
   private chassis!: RAPIER.RigidBody;
-  private wheels: { offset: THREE.Vector3; compression: number; previousCompression: number }[] = [];
+  private wheels: { offset: THREE.Vector3; compression: number; previousCompression: number; suspensionInitialized: boolean }[] = [];
   private initialized = false;
   private readonly wheelRadius = 0.43;
   private readonly suspensionRest = 0.34;
@@ -92,7 +92,8 @@ export class VehiclePhysics {
         this.wheels.push({
           offset: new THREE.Vector3(x, -0.13, z),
           compression: 0,
-          previousCompression: 0
+          previousCompression: 0,
+          suspensionInitialized: false
         });
       }
     }
