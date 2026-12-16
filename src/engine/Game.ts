@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { createForest } from '../environment/Forest';
 import { createRoad } from '../environment/Road';
 import { createCar } from '../vehicles/Car';
+import { createCity } from '../environment/City';
+import { createTraffic } from '../vehicles/Traffic';
 
 export class MeridianGame {
   private renderer: THREE.WebGLRenderer;
@@ -20,6 +22,8 @@ export class MeridianGame {
   private paused = false;
   private animation = 0;
   private wheelGroups: THREE.Group[] = [];
+  private traffic: THREE.Group[] = [];
+  private elapsed = 0;
   onReady: () => void = () => {};
   onSpeed: (speed: number) => void = () => {};
 
@@ -64,6 +68,8 @@ export class MeridianGame {
     ground.rotation.x = -Math.PI / 2; ground.position.y = -0.16; ground.receiveShadow = true; this.scene.add(ground);
     createRoad(this.scene);
     createForest(this.scene);
+    createCity(this.scene);
+    this.traffic = createTraffic(this.scene);
     this.car = createCar();
     this.car.position.set(0, 0.02, 5.2);
     this.scene.add(this.car);
@@ -119,6 +125,7 @@ export class MeridianGame {
   };
 
   private update(dt: number) {
+    this.elapsed += dt;
     const throttle = this.driving && (this.keys.has('w') || this.keys.has('arrowup'));
     const brake = this.driving && (this.keys.has('s') || this.keys.has('arrowdown'));
     const left = this.driving && (this.keys.has('a') || this.keys.has('arrowleft'));
@@ -138,6 +145,12 @@ export class MeridianGame {
       this.car.position.x = THREE.MathUtils.clamp(this.car.position.x, -4.7, 4.7);
     }
     this.car.position.y = 0.02 + Math.sin(performance.now() * 0.004) * (this.speed > 1 ? 0.009 : 0.002);
+    for (const vehicle of this.traffic) {
+      const data = vehicle.userData as { baseZ: number; lane: number; phase: number };
+      const direction = vehicle.rotation.y === 0 ? -1 : 1;
+      const z = data.baseZ + Math.sin(this.elapsed * 0.18 + data.phase) * 7 + direction * this.elapsed * 2.2;
+      vehicle.position.z = ((z + 560) % 1120 + 1120) % 1120 - 560;
+    }
     for (const wheel of this.wheelGroups) wheel.rotation.x -= this.speed * dt * 0.12;
     const offset = this.cameraMode === 0 ? new THREE.Vector3(0, 3.35, 8.6)
       : this.cameraMode === 1 ? new THREE.Vector3(0, 1.42, -0.05)
