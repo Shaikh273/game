@@ -1,0 +1,174 @@
+import * as THREE from 'three';
+import RAPIER from '@dimforge/rapier3d-compat';
+
+export type VehicleInput = {
+  throttle: boolean;
+  brake: boolean;
+  steer: number;
+  handbrake: boolean;
+};
+
+export class VehiclePhysics {
+  private world!: RAPIER.World;
+  private chassis!: RAPIER.RigidBody;
+  private wheels: { offset: THREE.Vector3; compression: number; previousCompression: number }[] = [];
+  private initialized = false;
+  private readonly wheelRadius = 0.43;
+  private readonly suspensionRest = 0.34;
+  private readonly suspensionTravel = 0.22;
+  private readonly springRate = 36000;
+  private readonly damperRate = 4200;
+  private readonly wheelbase = 2.82;
+  private readonly maxSteer = THREE.MathUtils.degToRad(30);
+  private speedKmh = 0;
+  private gear = 'N';
+
+  async init() {
+    if (this.initialized) return;
+    await RAPIER.init();
+    this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+    this.world.timestep = 1 / 120;
+    this.world.integrationParameters.numSolverIterations = 8;
+    this.world.integrationParameters.numInternalPgsIterations = 2;
+
+    const road = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
+    this.world.createCollider(
+      RAPIER.ColliderDesc.cuboid(7.4, 0.12, 610).setTranslation(0, -0.12, 0).setFriction(1.05),
+      road
+    );
+    const shoulder = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
+    this.world.createCollider(
+      RAPIER.ColliderDesc.cuboid(900, 0.12, 900).setTranslation(0, -0.28, 0).setFriction(0.95),
+      shoulder
+    );
+
+    const bodyDesc = RAPIER.RigidBodyDesc.dynamic()
+      .setTranslation(0, 0.94, 5.2)
+      .setCanSleep(false)
+      .setLinearDamping(0.035)
+      .setAngularDamping(1.45)
+      .setCcdEnabled(true);
+    this.chassis = this.world.createRigidBody(bodyDesc);
+    this.world.createCollider(
+      RAPIER.ColliderDesc.cuboid(0.98, 0.34, 2.12)
+        .setMass(1120)
+        .setFriction(0.72)
+        .setRestitution(0.02),
+      this.chassis
+    );
+
+    for (const x of [-0.84, 0.84]) {
+      for (const z of [-1.38, 1.38]) {
+        this.wheels.push({
+          offset: new THREE.Vector3(x, -0.13, z),
+          compression: 0,
+          previousCompression: 0
+        });
+      }
+    }
+    this.initialized = true;
+  }
+
+  step(dt: number, input: VehicleInput) {
+    if (!this.initialized) return;
+    const translation = this.chassis.translation();
+    const rotation = this.chassis.rotation();
+    const q = new THREE.Quaternion(rotation.x, rotation.y, rotation.z, rotation.w);
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(q);
+    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(q);
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(q);
+    const velocity = this.chassis.linvel();
+    const velocity3 = new THREE.Vector3(velocity.x, velocity.y, velocity.z);
+    const longitudinal = velocity3.dot(forward);
+    const lateral = velocity3.dot(right);
+    const speed = velocity3.length();
+    this.speedKmh = longitudinal * 3.6;
+
+    const mass = 1120;
+    const driveForce = input.throttle ? (longitudinal < -0.8 ? 5200 : 7900 * (1 - Math.min(Math.max(longitudinal, 0) / 62, 0.78))) : 0;
+    const brakeForce = input.brake ? 12500 : 0;
+    const driveDirection = longitudinal < -0.8 && input.throttle ? -1 : 1;
+    const drive = forward.clone().multiplyScalar(driveForce * driveDirection);
+    this.chassis.addForce({ x: drive.x, y: drive.y, z: drive.z }, true);
+
+    if (brakeForce > 0 && Math.abs(longitudinal) > 0.15) {
+      const braking = forward.clone().multiplyScalar(-Math.sign(longitudinal) * brakeForce);
+      this.chassis.addForce({ x: braking.x, y: braking.y, z: braking.z }, true);
+    }
+
+    // Tire lateral force is applied at the chassis centre and reduced during a handbrake slide.
+    const lateralGrip = input.handbrake ? 0.24 : 1;
+    const lateralForce = right.clone().multiplyScalar(-lateral * mass * 3.8 * lateralGrip);
+    this.chassis.addForce({ x: lateralForce.x, y: lateralForce.y, z: lateralForce.z }, true);
+
+    // Speed-sensitive front axle steering and yaw moment; no position snapping.
+    const steerAngle = input.steer * this.maxSteer * (1 - THREE.MathUtils.clamp(Math.abs(longitudinal) / 52, 0, 0.72));
+    const desiredYawRate = Math.abs(longitudinal) < 0.25 ? 0 : longitudinal / this.wheelbase * Math.tan(steerAngle);
+    const yawRate = this.chassis.angvel().y;
+    const yawTorque = THREE.MathUtils.clamp((desiredYawRate - yawRate) * 5200, -8500, 8500);
+    this.chassis.addTorque({ x: 0, y: yawTorque, z: 0 }, true);
+
+    // Four independent raycast spring/damper units provide suspension travel and wheel contact.
+    const originBase = new THREE.Vector3(translation.x, translation.y, translation.z);
+    const rayDirection = up.clone().negate();
+    for (const wheel of this.wheels) {
+      const wheelWorld = wheel.offset.clone().applyQuaternion(q).add(originBase);
+      const origin = wheelWorld.clone().add(up.clone().multiplyScalar(0.20));
+      const ray = new RAPIER.Ray(origin, rayDirection);
+      const hit = this.world.castRayAndGetNormal(ray, this.wheelRadius + this.suspensionRest + this.suspensionTravel, true, undefined, undefined, undefined, this.chassis);
+      wheel.previousCompression = wheel.compression;
+      if (hit) {
+        const distance = hit.timeOfImpact;
+        const compression = THREE.MathUtils.clamp(this.wheelRadius + this.suspensionRest - distance, 0, this.suspensionTravel);
+        wheel.compression = compression;
+        const compressionVelocity = (compression - wheel.previousCompression) / Math.max(dt, 1 / 240);
+        const springForce = Math.max(0, compression * this.springRate + compressionVelocity * this.damperRate);
+        const contactNormal = new THREE.Vector3(hit.normal.x, hit.normal.y, hit.normal.z);
+        const force = contactNormal.multiplyScalar(Math.min(springForce, 18000));
+        const point = wheelWorld.clone().add(rayDirection.clone().multiplyScalar(distance));
+        this.chassis.addForceAtPoint({ x: force.x, y: force.y, z: force.z }, { x: point.x, y: point.y, z: point.z }, true);
+      } else {
+        wheel.compression = 0;
+      }
+    }
+
+    // Handbrake locks rear axle response and increases yaw freedom.
+    if (input.handbrake && Math.abs(longitudinal) > 2) {
+      const rearLock = forward.clone().multiplyScalar(-Math.sign(longitudinal) * 1800);
+      this.chassis.addForce({ x: rearLock.x, y: rearLock.y, z: rearLock.z }, true);
+    }
+
+    this.world.timestep = Math.min(dt, 1 / 60);
+    this.world.step();
+    const after = this.chassis.linvel();
+    const afterQ = this.chassis.rotation();
+    const afterForward = new THREE.Vector3(0, 0, -1).applyQuaternion(new THREE.Quaternion(afterQ.x, afterQ.y, afterQ.z, afterQ.w));
+    this.speedKmh = (after.x * afterForward.x + after.y * afterForward.y + after.z * afterForward.z) * 3.6;
+    if (this.speedKmh > 1.5) this.gear = 'D';
+    else if (this.speedKmh < -1.5) this.gear = 'R';
+    else this.gear = 'N';
+  }
+
+  get position() {
+    const p = this.chassis.translation();
+    return new THREE.Vector3(p.x, p.y, p.z);
+  }
+
+  get quaternion() {
+    const q = this.chassis.rotation();
+    return new THREE.Quaternion(q.x, q.y, q.z, q.w);
+  }
+
+  get speed() { return this.speedKmh; }
+  get currentGear() { return this.gear; }
+  get wheelTravel() { return this.wheels.map(w => w.compression); }
+  get ready() { return this.initialized; }
+
+  reset(position = new THREE.Vector3(0, 0.94, 5.2)) {
+    if (!this.initialized) return;
+    this.chassis.setTranslation({ x: position.x, y: position.y, z: position.z }, true);
+    this.chassis.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+    this.chassis.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    this.chassis.setAngvel({ x: 0, y: 0, z: 0 }, true);
+  }
+}
