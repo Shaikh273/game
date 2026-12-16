@@ -1,7 +1,7 @@
 name: Build
 on:
   push:
-    branches: [main, morax-port]
+    branches: [main, morax-port, visual-world-overhaul]
   pull_request:
     branches: [main]
 jobs:
