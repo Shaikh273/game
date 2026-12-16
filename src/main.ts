@@ -59,7 +59,7 @@ document.querySelectorAll<HTMLButtonElement>('.touch-controls [data-key]').forEa
   button.addEventListener('lostpointercapture', release);
 });
 function togglePause(value: boolean) { game.setPaused(value); pauseOverlay.hidden = !value; }
-window.addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.hidden) return; if (e.key === 'Escape' && !hud.hidden) togglePause(!game.isPaused); });
+window.addEventListener('keydown', e => { if (e.key.toLowerCase() === 'v' && !hud.hidden) game.toggleCamera(); if (e.key === 'Escape' && !menu.hidden) return; if (e.key === 'Escape' && !hud.hidden) togglePause(!game.isPaused); });
 game.onSpeed = value => speed.textContent = String(Math.round(value)).padStart(3, '0');
 game.onReady = () => { document.querySelector<HTMLElement>('#loading')!.classList.add('done'); };
 game.start();
