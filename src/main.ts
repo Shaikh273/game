@@ -88,5 +88,8 @@ function togglePause(value: boolean) { game.setPaused(value); pauseOverlay.hidde
 window.addEventListener('keydown', e => { if (e.key.toLowerCase() === 'v' && !hud.hidden) game.toggleCamera(); if (e.key === 'Escape' && !menu.hidden) return; if (e.key === 'Escape' && !hud.hidden) togglePause(!game.isPaused); });
 game.onSpeed = value => speed.textContent = String(Math.round(value)).padStart(3, '0');
 game.onGear = value => gear.textContent = value;
-game.onReady = () => { document.querySelector<HTMLElement>('#loading')!.classList.add('done'); };
+game.onReady = () => {
+  document.querySelector<HTMLElement>('#loading')!.classList.add('done');
+  if (carStatus.textContent?.startsWith('Loading')) carStatus.textContent = 'BMW M4 loaded. Ready to drive.';
+};
 game.start();
