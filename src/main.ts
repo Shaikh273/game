@@ -40,6 +40,7 @@ const menu = document.querySelector<HTMLElement>('#menu')!;
 const hud = document.querySelector<HTMLElement>('#hud')!;
 const pauseOverlay = document.querySelector<HTMLElement>('#pause-overlay')!;
 const speed = document.querySelector<HTMLElement>('#speed')!;
+const gear = document.querySelector<HTMLElement>('.gear')!;
 
 const drive = () => { menu.hidden = true; hud.hidden = false; game.setDriving(true); };
 const carChoice = document.querySelector<HTMLSelectElement>('#car-choice')!;
@@ -86,5 +87,6 @@ document.querySelectorAll<HTMLButtonElement>('.touch-controls [data-key]').forEa
 function togglePause(value: boolean) { game.setPaused(value); pauseOverlay.hidden = !value; }
 window.addEventListener('keydown', e => { if (e.key.toLowerCase() === 'v' && !hud.hidden) game.toggleCamera(); if (e.key === 'Escape' && !menu.hidden) return; if (e.key === 'Escape' && !hud.hidden) togglePause(!game.isPaused); });
 game.onSpeed = value => speed.textContent = String(Math.round(value)).padStart(3, '0');
+game.onGear = value => gear.textContent = value;
 game.onReady = () => { document.querySelector<HTMLElement>('#loading')!.classList.add('done'); };
 game.start();
