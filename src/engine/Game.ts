@@ -10,6 +10,7 @@ import { createTraffic } from '../vehicles/Traffic';
 import { WorldEffects } from '../environment/WorldEffects';
 import { DrivingAudio } from './DrivingAudio';
 import { VehiclePhysics } from '../vehicles/VehiclePhysics';
+import { createRoadCurve } from '../environment/Road';
 
 export class MeridianGame {
   private renderer: THREE.WebGLRenderer;
@@ -42,6 +43,7 @@ export class MeridianGame {
   private physics = new VehiclePhysics();
   private physicsReady = false;
   private modelRoot = new THREE.Group();
+  private roadCurve = createRoadCurve();
   onReady: () => void = () => {};
   onSpeed: (speed: number) => void = () => {};
   onGear: (gear: string) => void = () => {};
@@ -259,10 +261,16 @@ export class MeridianGame {
     this.effects.update(dt, this.car.position, Math.abs(this.speed));
     this.audio.update(Math.abs(this.speed), throttle, boosting, this.paused);
     for (const vehicle of this.traffic) {
-      const data = vehicle.userData as { baseZ: number; lane: number; phase: number };
-      const direction = vehicle.rotation.y === 0 ? -1 : 1;
-      const z = data.baseZ + Math.sin(this.elapsed * 0.18 + data.phase) * 7 + direction * this.elapsed * 2.2;
-      vehicle.position.z = ((z + 560) % 1120 + 1120) % 1120 - 560;
+      const data = vehicle.userData as { t: number; lane: number; direction: number; speed: number };
+      data.t += data.direction * data.speed * dt / this.roadCurve.getLength();
+      if (data.t > .94) data.t = .08;
+      if (data.t < .08) data.t = .94;
+      const point = this.roadCurve.getPointAt(data.t);
+      const tangent = this.roadCurve.getTangentAt(data.t).normalize();
+      const normal = new THREE.Vector3(tangent.z, 0, -tangent.x).normalize();
+      point.addScaledVector(normal, data.lane);
+      vehicle.position.set(point.x, .02, point.z);
+      vehicle.rotation.y = Math.atan2(tangent.x, tangent.z) + (data.direction < 0 ? Math.PI : 0);
     }
 
     const offset = this.cameraMode === 0 ? new THREE.Vector3(0, 2.55, 6.2)
