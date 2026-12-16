@@ -117,9 +117,14 @@ export async function createRealMap(scene: THREE.Scene) {
   const bbox = [seLat, nwLon, nwLat, seLon].join(',');
   const query = `[out:json][timeout:25];way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|service|track)$"](${bbox});out tags geom;`;
   const endpoint = 'https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(query);
-  const response = await fetch(endpoint);
-  if (!response.ok) throw new Error('OpenStreetMap road data unavailable (' + response.status + ')');
-  const osm = await response.json() as { elements: Array<{type:string; tags?:Record<string,string>; geometry?:Array<{lat:number;lon:number}>}> };
+  let osm: { elements: Array<{type:string; tags?:Record<string,string>; geometry?:Array<{lat:number;lon:number}>}> } = { elements: [] };
+  try {
+    const response = await fetch(endpoint);
+    if (!response.ok) throw new Error('OpenStreetMap road data unavailable (' + response.status + ')');
+    osm = await response.json();
+  } catch (error) {
+    console.warn('OSM road overlay unavailable; satellite imagery and terrain remain active.', error);
+  }
   const roadMeshes: THREE.Mesh[] = [];
   for (const way of osm.elements) {
     if (way.type !== 'way' || !way.geometry || way.geometry.length < 2) continue;
