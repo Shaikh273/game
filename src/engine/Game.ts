@@ -120,7 +120,7 @@ export class MeridianGame {
     const bounds = new THREE.Box3().setFromObject(model);
     const size = bounds.getSize(new THREE.Vector3());
     const center = bounds.getCenter(new THREE.Vector3());
-    const targetLength = 5.0;
+    const targetLength = 4.35;
     const scale = targetLength / Math.max(size.x, size.z);
     model.scale.setScalar(scale);
     model.position.set(-center.x * scale, -bounds.min.y * scale + 0.02, -center.z * scale);
@@ -227,17 +227,24 @@ export class MeridianGame {
     for (const wheel of this.wheelGroups) wheel.rotation.x -= this.speed * dt * 0.12;
     for (const wheel of this.frontWheels) wheel.rotation.y = -this.steering * .34;
     if (this.brakeLightMaterial) this.brakeLightMaterial.emissiveIntensity = brake || handbrake ? 5.2 : 2.4;
-    const offset = this.cameraMode === 0 ? new THREE.Vector3(0, 2.35, 5.8)
-      : this.cameraMode === 1 ? new THREE.Vector3(0, 1.42, -0.05)
-      : new THREE.Vector3(0, 7.2, 13.5);
-    offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.car.rotation.y);
-    const target = this.car.position.clone().add(offset);
-    this.camera.position.lerp(target, 1 - Math.exp(-5.2 * dt));
+    if (!this.driving) {
+      // Garage/showroom framing is deliberately wider than the driving chase camera.
+      const previewPosition = this.car.position.clone().add(new THREE.Vector3(7.2, 4.0, 13.8));
+      this.camera.position.lerp(previewPosition, 1 - Math.exp(-3.2 * dt));
+    } else {
+      const offset = this.cameraMode === 0 ? new THREE.Vector3(0, 3.0, 8.6)
+        : this.cameraMode === 1 ? new THREE.Vector3(0, 1.42, -0.05)
+        : new THREE.Vector3(0, 7.2, 13.5);
+      offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.car.rotation.y);
+      const target = this.car.position.clone().add(offset);
+      this.camera.position.lerp(target, 1 - Math.exp(-5.2 * dt));
+    }
     const speedFov = this.baseFov + THREE.MathUtils.clamp(this.speed / 300, 0, 1) * 13;
     this.camera.fov = THREE.MathUtils.damp(this.camera.fov, speedFov, 3.5, dt);
     this.camera.updateProjectionMatrix();
-    const look = this.car.position.clone().add(new THREE.Vector3(0, 1.05, 0));
-    if (this.cameraMode !== 1) look.add(new THREE.Vector3(0, 0.15, -3.2).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.car.rotation.y));
+    const look = this.car.position.clone().add(new THREE.Vector3(0, 1.0, 0));
+    if (!this.driving) look.add(new THREE.Vector3(0, 0.15, -0.8));
+    else if (this.cameraMode !== 1) look.add(new THREE.Vector3(0, 0.15, -4.8).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.car.rotation.y));
     else look.add(new THREE.Vector3(0, 0, -8).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.car.rotation.y));
     this.camera.lookAt(look);
     this.onSpeed(Math.abs(this.speed));
