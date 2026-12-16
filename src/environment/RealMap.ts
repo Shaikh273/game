@@ -25,9 +25,18 @@ async function loadElevation(x: number, y: number): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const image = new Image();
     image.crossOrigin = 'anonymous';
-    const timeout = window.setTimeout(() => reject(new Error('Elevation tile timeout')), 15000);
+    let alternateTried = false;
+    const timeout = window.setTimeout(() => reject(new Error('Elevation tile timeout')), 18000);
     image.onload = () => { window.clearTimeout(timeout); resolve(image); };
-    image.onerror = () => { window.clearTimeout(timeout); reject(new Error('Elevation tile unavailable')); };
+    image.onerror = () => {
+      if (!alternateTried) {
+        alternateTried = true;
+        image.src = `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${ZOOM}/${x}/${y}.png`;
+        return;
+      }
+      window.clearTimeout(timeout);
+      reject(new Error('Elevation tile unavailable from both AWS tile endpoints'));
+    };
     image.src = `https://elevation-tiles-prod.s3.amazonaws.com/terrarium/${ZOOM}/${x}/${y}.png`;
   });
 }
