@@ -77,7 +77,7 @@ export class VehiclePhysics {
       .setCanSleep(false)
       // This prototype road is flat. Keep the chassis upright and at a fixed ride
       // height; only yaw rotation is allowed until proper wheel constraints exist.
-      .setEnabledRotations(false, true, false, true)
+      .enabledRotations(false, true, false)
       .setGravityScale(0)
       .setLinearDamping(0.035)
       .setAngularDamping(1.45)
