@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createForest } from '../environment/Forest';
 import { createRoad } from '../environment/Road';
 import { createCar } from '../vehicles/Car';
@@ -42,12 +43,15 @@ export class MeridianGame {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.18;
+    this.renderer.toneMappingExposure = 1.08;
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmrem.dispose();
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.6));
     this.scene.background = new THREE.Color('#6b8589');
-    this.scene.fog = new THREE.FogExp2('#718589', 0.006);
+    this.scene.fog = new THREE.FogExp2('#718589', 0.0028);
     this.camera.position.set(7, 4.3, 10);
     this.camera.lookAt(0, 1, 0);
     this.buildWorld();
@@ -62,7 +66,7 @@ export class MeridianGame {
     const sun = new THREE.DirectionalLight(0xffd9b4, 3.1);
     sun.position.set(-55, 85, 42);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.mapSize.set(4096, 4096);
     sun.shadow.camera.left = -65; sun.shadow.camera.right = 65;
     sun.shadow.camera.top = 80; sun.shadow.camera.bottom = -80;
     sun.shadow.bias = -0.0002;
@@ -159,9 +163,9 @@ export class MeridianGame {
 
   private updateAtmosphere() {
     const presets: Record<string, { sky: string; fog: string; density: number; exposure: number; sun: number }> = {
-      dusk: { sky: '#71888c', fog: '#7b9090', density: 0.006, exposure: 1.18, sun: 3.1 },
-      day: { sky: '#a4c5ce', fog: '#a4c5ce', density: 0.0032, exposure: 1.32, sun: 3.7 },
-      mist: { sky: '#a0aeaa', fog: '#a0aeaa', density: 0.012, exposure: 1.05, sun: 1.7 }
+      dusk: { sky: '#71888c', fog: '#7b9090', density: 0.0028, exposure: 1.08, sun: 3.1 },
+      day: { sky: '#a4c5ce', fog: '#a4c5ce', density: 0.0018, exposure: 1.22, sun: 3.7 },
+      mist: { sky: '#a0aeaa', fog: '#a0aeaa', density: 0.007, exposure: 1.02, sun: 1.7 }
     };
     const p = presets[this.atmosphere] ?? presets.dusk;
     this.scene.background = new THREE.Color(p.sky);
