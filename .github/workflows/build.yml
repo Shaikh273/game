@@ -1,9 +1,9 @@
 name: Build
 on:
   push:
-    branches: [main, morax-port]
+    branches: [main, morax-port, realistic-driving-rebuild]
   pull_request:
-    branches: [main]
+    branches: [main, realistic-driving-rebuild]
 jobs:
   build:
     runs-on: ubuntu-latest
