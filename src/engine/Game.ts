@@ -4,7 +4,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createForest } from '../environment/Forest';
 import { createRoad } from '../environment/Road';
 import { createCar } from '../vehicles/Car';
-import { createCity } from '../environment/City';
+import { createRealMap } from '../environment/RealMap';
 import { createTraffic } from '../vehicles/Traffic';
 import { WorldEffects } from '../environment/WorldEffects';
 import { DrivingAudio } from './DrivingAudio';
@@ -51,7 +51,7 @@ export class MeridianGame {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.6));
     this.scene.background = new THREE.Color('#6b8589');
-    this.scene.fog = new THREE.FogExp2('#718589', 0.0028);
+    this.scene.fog = new THREE.FogExp2('#718589', 0.00018);
     this.camera.position.set(7, 4.3, 10);
     this.camera.lookAt(0, 1, 0);
     this.buildWorld();
@@ -77,12 +77,8 @@ export class MeridianGame {
     const lowFill = new THREE.PointLight(0x9fc4c2, 24, 95, 2);
     lowFill.position.set(-12, 7, -28); this.scene.add(lowFill);
 
-    const groundMat = new THREE.MeshStandardMaterial({ color: '#27352d', roughness: 1 });
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(1800, 1800), groundMat);
-    ground.rotation.x = -Math.PI / 2; ground.position.y = -0.16; ground.receiveShadow = true; this.scene.add(ground);
-    createRoad(this.scene);
-    createForest(this.scene);
-    createCity(this.scene);
+    // Real terrain, satellite imagery and mapped roads replace the synthetic test world.
+    const mapReady = createRealMap(this.scene);
     this.traffic = createTraffic(this.scene);
     this.effects = new WorldEffects(this.scene);
     this.car = createCar();
@@ -93,10 +89,10 @@ export class MeridianGame {
     this.brakeLightMaterial = this.car.userData.taillightMaterial;
     this.updateAtmosphere();
     // Load the real BMW M4 GLB by default; the procedural car is only a fallback.
-    void this.selectCar('/assets/cars/bmw-m4-widebody.glb')
+    void Promise.all([mapReady, this.selectCar('/assets/cars/bmw-m4-widebody.glb')])
       .then(() => this.onReady())
       .catch(error => {
-        console.error('Default BMW M4 model failed to load; using fallback vehicle.', error);
+        console.error('Real map or BMW model failed to load.', error);
         this.onReady();
       });
   }
@@ -163,9 +159,9 @@ export class MeridianGame {
 
   private updateAtmosphere() {
     const presets: Record<string, { sky: string; fog: string; density: number; exposure: number; sun: number }> = {
-      dusk: { sky: '#71888c', fog: '#7b9090', density: 0.0028, exposure: 1.08, sun: 3.1 },
-      day: { sky: '#a4c5ce', fog: '#a4c5ce', density: 0.0018, exposure: 1.22, sun: 3.7 },
-      mist: { sky: '#a0aeaa', fog: '#a0aeaa', density: 0.007, exposure: 1.02, sun: 1.7 }
+      dusk: { sky: '#71888c', fog: '#7b9090', density: 0.00018, exposure: 1.08, sun: 3.1 },
+      day: { sky: '#a4c5ce', fog: '#a4c5ce', density: 0.00012, exposure: 1.22, sun: 3.7 },
+      mist: { sky: '#a0aeaa', fog: '#a0aeaa', density: 0.00065, exposure: 1.02, sun: 1.7 }
     };
     const p = presets[this.atmosphere] ?? presets.dusk;
     this.scene.background = new THREE.Color(p.sky);
