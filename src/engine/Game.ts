@@ -56,6 +56,8 @@ export class MeridianGame {
     this.bindInput();
     this.resize();
     window.addEventListener('resize', this.resize);
+    // Keep the menu usable while remote map tiles or the optional GLB are loading.
+    window.setTimeout(() => this.onReady(), 2800);
   }
 
   private buildWorld() {
@@ -120,7 +122,7 @@ export class MeridianGame {
     const bounds = new THREE.Box3().setFromObject(model);
     const size = bounds.getSize(new THREE.Vector3());
     const center = bounds.getCenter(new THREE.Vector3());
-    const targetLength = 4.35;
+    const targetLength = 4.9;
     const scale = targetLength / Math.max(size.x, size.z);
     model.scale.setScalar(scale);
     model.position.set(-center.x * scale, -bounds.min.y * scale + 0.02, -center.z * scale);
@@ -229,7 +231,7 @@ export class MeridianGame {
     if (this.brakeLightMaterial) this.brakeLightMaterial.emissiveIntensity = brake || handbrake ? 5.2 : 2.4;
     if (!this.driving) {
       // Garage/showroom framing is deliberately wider than the driving chase camera.
-      const previewPosition = this.car.position.clone().add(new THREE.Vector3(7.2, 4.0, 13.8));
+      const previewPosition = this.car.position.clone().add(new THREE.Vector3(5.2, 2.8, 9.2));
       this.camera.position.lerp(previewPosition, 1 - Math.exp(-3.2 * dt));
     } else {
       const offset = this.cameraMode === 0 ? new THREE.Vector3(0, 3.0, 8.6)
