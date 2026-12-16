@@ -7,15 +7,14 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { createForest } from '../environment/Forest';
 import { createRoad } from '../environment/Road';
 import { createCar } from '../vehicles/Car';
-import { createCity } from '../environment/City';
 import { createTraffic } from '../vehicles/Traffic';
 import { WorldEffects } from '../environment/WorldEffects';
 import { DrivingAudio } from './DrivingAudio';
 import { VehiclePhysics } from '../vehicles/VehiclePhysics';
 import { createRoadCurve } from '../environment/Road';
+import { createHarbor } from '../environment/Harbor';
 
 export class MeridianGame {
   private renderer: THREE.WebGLRenderer;
@@ -139,8 +138,7 @@ export class MeridianGame {
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(1800, 1800), groundMat);
     ground.rotation.x = -Math.PI / 2; ground.position.y = -0.16; ground.receiveShadow = true; this.scene.add(ground);
     createRoad(this.scene);
-    createForest(this.scene);
-    createCity(this.scene);
+    createHarbor(this.scene);
     this.traffic = createTraffic(this.scene);
     this.effects = new WorldEffects(this.scene);
     this.car = new THREE.Group();
