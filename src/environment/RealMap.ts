@@ -25,7 +25,7 @@ async function loadElevation(x: number, y: number): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const image = new Image();
     image.crossOrigin = 'anonymous';
-    const timeout = window.setTimeout(() => reject(new Error('Elevation tile timeout')), 5000);
+    const timeout = window.setTimeout(() => reject(new Error('Elevation tile timeout')), 15000);
     image.onload = () => { window.clearTimeout(timeout); resolve(image); };
     image.onerror = () => { window.clearTimeout(timeout); reject(new Error('Elevation tile unavailable')); };
     image.src = `https://elevation-tiles-prod.s3.amazonaws.com/terrarium/${ZOOM}/${x}/${y}.png`;
@@ -147,14 +147,24 @@ export async function createRealMap(scene: THREE.Scene) {
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
   let elevation: Uint8ClampedArray | null = null;
   try {
+    const tiles: { x: number; y: number; image: HTMLImageElement }[] = [];
     const jobs: Promise<void>[] = [];
     for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
-      jobs.push(loadElevation(originX + x, originY + y).then(img => ctx.drawImage(img, x * TILE, y * TILE)));
+      jobs.push(loadElevation(originX + x, originY + y)
+        .then(image => { tiles.push({ x, y, image }); })
+        .catch(error => { console.warn(`Elevation tile ${x},${y} unavailable.`, error); }));
     }
     await Promise.all(jobs);
+    if (tiles.length === 0) throw new Error('No elevation tiles could be loaded; check the tile service/network.');
+    for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
+      const nearest = tiles.reduce((best, tile) =>
+        (tile.x - x) ** 2 + (tile.y - y) ** 2 < (best.x - x) ** 2 + (best.y - y) ** 2 ? tile : best, tiles[0]);
+      ctx.drawImage(nearest.image, x * TILE, y * TILE, TILE, TILE);
+    }
     elevation = ctx.getImageData(0, 0, GRID * TILE, GRID * TILE).data;
+    console.info(`Loaded ${tiles.length}/${GRID * GRID} elevation tiles.`);
   } catch (error) {
-    console.warn('Using shaped mountain terrain while elevation tiles are unavailable.', error);
+    console.error('Real elevation unavailable; using the explicit offline terrain fallback.', error);
   }
 
   const centerPxX = (centerTile.x - originX) * TILE;
@@ -212,9 +222,12 @@ export async function createRealMap(scene: THREE.Scene) {
     const t = i / samples, p = road.getPointAt(t), tangent = road.getTangentAt(t);
     const nx = tangent.z, nz = -tangent.x;
     const bank = THREE.MathUtils.clamp((tangent.x * .12), -.055, .055);
-    const y = heightAt(p.x, p.z) + .12;
-    roadPositions.push(p.x + nx * halfWidth, y + bank * halfWidth, p.z + nz * halfWidth);
-    roadPositions.push(p.x - nx * halfWidth, y - bank * halfWidth, p.z - nz * halfWidth);
+    const leftX = p.x + nx * halfWidth, leftZ = p.z + nz * halfWidth;
+    const rightX = p.x - nx * halfWidth, rightZ = p.z - nz * halfWidth;
+    const leftY = heightAt(leftX, leftZ) + .12 + bank * halfWidth;
+    const rightY = heightAt(rightX, rightZ) + .12 - bank * halfWidth;
+    roadPositions.push(leftX, leftY, leftZ);
+    roadPositions.push(rightX, rightY, rightZ);
     roadUvs.push(0, t * 95, 1, t * 95);
     if (i < samples) {
       const a = i * 2, b = a + 2;
