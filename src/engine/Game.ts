@@ -97,7 +97,30 @@ export class MeridianGame {
     const lowFill = new THREE.PointLight(0x9fc4c2, 24, 95, 2);
     lowFill.position.set(-12, 7, -28); this.scene.add(lowFill);
 
-    const groundMat = new THREE.MeshStandardMaterial({ color: '#27352d', roughness: 1 });
+    const grassCanvas = document.createElement('canvas');
+    grassCanvas.width = 512; grassCanvas.height = 512;
+    const grassContext = grassCanvas.getContext('2d')!;
+    grassContext.fillStyle = '#26382b'; grassContext.fillRect(0, 0, 512, 512);
+    let grassSeed = 11931;
+    const grassRandom = () => { grassSeed = (grassSeed * 1664525 + 1013904223) >>> 0; return grassSeed / 4294967296; };
+    for (let i = 0; i < 90000; i++) {
+      const shade = Math.floor(30 + grassRandom() * 52);
+      grassContext.fillStyle = 'rgba(' + Math.floor(shade * .72) + ',' + shade + ',' + Math.floor(shade * .72) + ',' + (.08 + grassRandom() * .2) + ')';
+      const x = grassRandom() * 512, y = grassRandom() * 512;
+      grassContext.fillRect(x, y, .5 + grassRandom() * 1.7, 1 + grassRandom() * 5);
+    }
+    for (let i = 0; i < 2400; i++) {
+      const x = grassRandom() * 512, y = grassRandom() * 512;
+      grassContext.strokeStyle = 'rgba(' + (70 + Math.floor(grassRandom() * 45)) + ',' + (88 + Math.floor(grassRandom() * 58)) + ',' + (54 + Math.floor(grassRandom() * 30)) + ',.24)';
+      grassContext.lineWidth = .5 + grassRandom() * .8;
+      grassContext.beginPath(); grassContext.moveTo(x, y); grassContext.lineTo(x - 1 + grassRandom() * 2, y - 2 - grassRandom() * 5); grassContext.stroke();
+    }
+    const grassTexture = new THREE.CanvasTexture(grassCanvas);
+    grassTexture.wrapS = grassTexture.wrapT = THREE.RepeatWrapping;
+    grassTexture.repeat.set(48, 48);
+    grassTexture.colorSpace = THREE.SRGBColorSpace;
+    grassTexture.anisotropy = 8;
+    const groundMat = new THREE.MeshStandardMaterial({ color: '#a2a99a', map: grassTexture, roughness: 1 });
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(1800, 1800), groundMat);
     ground.rotation.x = -Math.PI / 2; ground.position.y = -0.16; ground.receiveShadow = true; this.scene.add(ground);
     createRoad(this.scene);
