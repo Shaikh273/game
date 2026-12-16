@@ -77,7 +77,7 @@ function createWarehouse(scene: THREE.Scene) {
     box(shed, darken(wall, 0.84), [5.2, 4.4, 0.2], [x, 2.5, 13.62], false);
     box(shed, metal('#b5b4a8', 0.7), [5.5, 0.18, 0.24], [x, 4.85, 13.7], false);
   }
-  shed.position.set(-65, 0, -180);
+  shed.position.set(-65, 0, -300);
   scene.add(shed);
 }
 
