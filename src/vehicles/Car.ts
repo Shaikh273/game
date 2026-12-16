@@ -78,9 +78,11 @@ export function createCar() {
   }
 
   const wheels: THREE.Group[] = [];
+  const frontWheels: THREE.Group[] = [];
   for (const x of [-1.08, 1.08]) for (const z of [-1.48, 1.48]) {
     const wheel = new THREE.Group();
     wheel.position.set(x, 0.53, z); car.add(wheel); wheels.push(wheel);
+    if (z < 0) frontWheels.push(wheel);
     const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.47, 0.47, 0.28, 40), rubber);
     tire.rotation.z = Math.PI / 2; tire.castShadow = true; wheel.add(tire);
     const sidewall = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.292, 36), darkMetal);
@@ -97,7 +99,17 @@ export function createCar() {
     }
     const brake = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.055, 32), darkMetal);
     brake.rotation.z = Math.PI / 2; brake.position.x = x > 0 ? -0.075 : 0.075; wheel.add(brake);
+    const caliper = new THREE.Mesh(new THREE.BoxGeometry(.11,.2,.17),new THREE.MeshStandardMaterial({color:'#a83c32',metalness:.45,roughness:.42}));
+    caliper.position.set(x>0?-.11:.11,.18,.12); wheel.add(caliper);
   }
+  // Rear diffuser fins and twin brushed-metal exhaust outlets.
+  for(let i=-1;i<=1;i++) { const fin=new THREE.Mesh(new THREE.BoxGeometry(.055,.18,.42),carbon); fin.position.set(i*.48,.42,2.28); car.add(fin); }
+  const exhaustMat=new THREE.MeshStandardMaterial({color:'#899397',metalness:.96,roughness:.18});
+  for(const x of [-.62,.62]) { const tip=new THREE.Mesh(new THREE.CylinderGeometry(.105,.12,.22,20),exhaustMat); tip.rotation.x=Math.PI/2; tip.position.set(x,.48,2.35); car.add(tip); const inner=new THREE.Mesh(new THREE.CylinderGeometry(.072,.072,.225,16),carbon); inner.rotation.x=Math.PI/2; inner.position.set(x,.48,2.355); car.add(inner); }
+  // Bonnet power creases and side cooling gills.
+  for(const x of [-.62,.62]) { const crease=new THREE.Mesh(new THREE.BoxGeometry(.035,.018,1.02),darkMetal); crease.position.set(x,1.2,-1.47); car.add(crease); for(let n=0;n<3;n++) { const gill=new THREE.Mesh(new THREE.BoxGeometry(.025,.12,.34),alloy); gill.position.set(x*1.55,.92,-.38+n*.13); car.add(gill); } }
   car.userData.wheels = wheels;
+  car.userData.frontWheels = frontWheels;
+  car.userData.taillightMaterial = taillight;
   return car;
 }
