@@ -30,3 +30,19 @@ h1{text-shadow:0 8px 42px rgba(0,0,0,.55)}
 .garage-upload{padding:11px 12px;background:var(--mint);color:#102521;font-size:9px;font-weight:800;letter-spacing:.12em;white-space:nowrap;cursor:pointer}
 .garage-panel small{display:block;margin-top:9px;color:#b5c7c2;font-size:9px;line-height:1.5}
 @media(max-width:700px){.garage-panel{max-width:100%;padding:12px}.garage-controls{align-items:stretch}.garage-upload{display:grid;place-items:center;padding:8px;font-size:8px}}
+
+
+/* Driving view: keep the world visible; reserve the heavy title treatment for the garage. */
+.shell.is-driving .vignette{
+  background:linear-gradient(180deg,rgba(3,10,13,.28) 0%,transparent 24%,transparent 70%,rgba(2,8,11,.38) 100%),
+    radial-gradient(ellipse at 50% 48%,transparent 48%,rgba(1,6,9,.22) 100%);
+}
+.shell.is-driving #world{filter:saturate(1.02) contrast(1.045) brightness(1.015)}
+.shell.is-driving .hud-location,
+.shell.is-driving .hud-top-right button,
+.shell.is-driving .drive-hint kbd,
+.shell.is-driving .gear{
+  backdrop-filter:blur(12px);
+  box-shadow:0 5px 24px rgba(0,0,0,.18);
+}
+.shell.is-driving .speed-number strong{text-shadow:0 3px 20px rgba(0,0,0,.5)}
