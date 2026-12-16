@@ -39,8 +39,22 @@ export function createHarborRoad(parent: THREE.Scene | THREE.Group) {
   }
   const texture=new THREE.CanvasTexture(canvas);texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
   texture.repeat.set(1,34);texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=8;
-  const asphalt=new THREE.MeshStandardMaterial({color:'#aaa99e',map:texture,roughness:.68,metalness:.04});
+  const asphalt=new THREE.MeshPhysicalMaterial({color:'#aaa99e',map:texture,roughness:.38,metalness:.06,clearcoat:.72,clearcoatRoughness:.2});
   const road=new THREE.Mesh(geometry,asphalt);road.receiveShadow=true;parent.add(road);
+
+  // Thin, irregular wet patches sit just above the asphalt and catch the terminal lights.
+  const puddleMaterial=new THREE.MeshPhysicalMaterial({color:'#252d30',roughness:.075,metalness:.18,clearcoat:1,clearcoatRoughness:.04,transparent:true,opacity:.58,depthWrite:false});
+  const puddleGeometry=new THREE.CircleGeometry(1,24);
+  for(let i=0;i<34;i++){
+    const t=.035+i*.027,p=curve.getPointAt(t),tan=curve.getTangentAt(t).normalize();
+    const side=new THREE.Vector3(tan.z,0,-tan.x).normalize();
+    const puddle=new THREE.Mesh(puddleGeometry,puddleMaterial);
+    puddle.rotation.set(-Math.PI/2,Math.atan2(tan.x,tan.z),0);
+    puddle.position.copy(p).addScaledVector(side,((i%5)-2)*1.9);
+    puddle.position.y=-.018;
+    puddle.scale.set(1.2+(i%4)*.55,.45+(i%3)*.18,1);
+    parent.add(puddle);
+  }
 
   const marking=new THREE.MeshStandardMaterial({color:'#e4d9b6',roughness:.78});
   const yellow=new THREE.MeshStandardMaterial({color:'#d7ad42',roughness:.78});
