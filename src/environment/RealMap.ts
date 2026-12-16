@@ -66,8 +66,31 @@ export async function createRealMap(scene: THREE.Scene) {
     (x, y, z) => `https://elevation-tiles-prod.s3.amazonaws.com/terrarium/${z}/${x}/${y}.png`,
     origin.x, origin.y
   );
-  const [imagery, elevation] = await Promise.all([imagePromise, elevationPromise]);
-  const elevationPixels = elevation.ctx.getImageData(0, 0, GRID * TILE_SIZE, GRID * TILE_SIZE).data;
+  const [imageryResult, elevationResult] = await Promise.allSettled([imagePromise, elevationPromise]);
+  let imagery: Awaited<typeof imagePromise>;
+  if (imageryResult.status === 'fulfilled') {
+    imagery = imageryResult.value;
+  } else {
+    console.warn('Esri imagery unavailable; using real OpenStreetMap raster tiles.', imageryResult.reason);
+    imagery = await tileMosaic(
+      (x, y, z) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`,
+      origin.x, origin.y
+    );
+  }
+  let elevationPixels: Uint8ClampedArray;
+  if (elevationResult.status === 'fulfilled') {
+    elevationPixels = elevationResult.value.ctx.getImageData(0, 0, GRID * TILE_SIZE, GRID * TILE_SIZE).data;
+  } else {
+    console.warn('Elevation tiles unavailable; using a flat map surface.', elevationResult.reason);
+    const flat = document.createElement('canvas'); flat.width = flat.height = GRID * TILE_SIZE;
+    const flatCtx = flat.getContext('2d')!;
+    const flatImage = flatCtx.createImageData(GRID * TILE_SIZE, GRID * TILE_SIZE);
+    for (let i = 0; i < flatImage.data.length; i += 4) {
+      flatImage.data[i] = 128; flatImage.data[i + 1] = 0; flatImage.data[i + 2] = 0; flatImage.data[i + 3] = 255;
+    }
+    flatCtx.putImageData(flatImage, 0, 0);
+    elevationPixels = flatCtx.getImageData(0, 0, GRID * TILE_SIZE, GRID * TILE_SIZE).data;
+  }
   const centerPx = mapPixel(CENTER.lat, CENTER.lon, origin);
   const baseHeight = heightAt(elevationPixels, centerPx.x, centerPx.y);
 
