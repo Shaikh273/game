@@ -52,13 +52,13 @@ export function createForest(scene: THREE.Scene) {
     const z = (random() - .5) * 1160;
     const s = (near ? 1.35 : .85) + random() * (near ? 2.5 : 3.2);
     const lean = (random() - .5) * .08;
-    dummy.position.set(x, 3.9 * s - .1, z);
-    dummy.scale.set(.72 * s, s * (1.1 + random() * .25), .72 * s);
+    dummy.position.set(x, 0, z);
+    dummy.scale.set(.72 * s, 2.4 * s, .72 * s);
     dummy.rotation.set(lean, random() * Math.PI * 2, lean * .6);
     dummy.updateMatrix(); pines.setMatrixAt(i, dummy.matrix);
     pines.setColorAt(i, pineColors[Math.floor(random() * pineColors.length)]);
-    dummy.position.set(x, 4.1 * s, z);
-    dummy.scale.set(.12 * s, 4.2 * s, .12 * s);
+    dummy.position.set(x, 2.1 * s, z);
+    dummy.scale.set(.12 * s, .5 * s, .12 * s);
     dummy.rotation.set(0, 0, 0); dummy.updateMatrix(); trunks.setMatrixAt(i, dummy.matrix);
   }
   pines.castShadow = true; pines.receiveShadow = true;
