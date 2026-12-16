@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createForest } from '../environment/Forest';
 import { createRoad } from '../environment/Road';
 import { createCar } from '../vehicles/Car';
@@ -12,6 +13,8 @@ export class MeridianGame {
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(56, 1, 0.1, 2600);
   private car!: THREE.Group;
+  private carLoader = new GLTFLoader();
+  private loadedCarUrl?: string;
   private clock = new THREE.Clock();
   private keys = new Set<string>();
   private driving = false;
@@ -105,6 +108,39 @@ export class MeridianGame {
   };
 
   setDriving(value: boolean) { this.driving = value; if (value) void this.audio.start(); else this.audio.stop(); }
+
+  async selectCar(url: string) {
+    const gltf = await this.carLoader.loadAsync(url);
+    const model = gltf.scene;
+    model.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(model);
+    const size = bounds.getSize(new THREE.Vector3());
+    const center = bounds.getCenter(new THREE.Vector3());
+    const targetLength = 4.6;
+    const scale = targetLength / Math.max(size.x, size.z);
+    model.scale.setScalar(scale);
+    model.position.set(-center.x * scale, -bounds.min.y * scale + 0.02, -center.z * scale);
+    model.traverse(object => {
+      if (object instanceof THREE.Mesh) {
+        object.castShadow = true;
+        object.receiveShadow = true;
+        if (object.material instanceof THREE.MeshStandardMaterial || object.material instanceof THREE.MeshPhysicalMaterial) {
+          object.material.envMapIntensity = 1.15;
+        }
+      }
+    });
+    if (this.car) this.scene.remove(this.car);
+    this.car = new THREE.Group();
+    this.car.add(model);
+    this.car.position.set(0, 0.02, 5.2);
+    this.scene.add(this.car);
+    this.wheelGroups = [];
+    this.frontWheels = [];
+    this.brakeLightMaterial = undefined;
+    this.loadedCarUrl = url;
+  }
+
+  get selectedCarUrl() { return this.loadedCarUrl; }
   setVirtualKey(key: string, pressed: boolean) {
     if (pressed) this.keys.add(key.toLowerCase());
     else this.keys.delete(key.toLowerCase());
