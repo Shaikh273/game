@@ -7,6 +7,7 @@ import { createCity } from '../environment/City';
 import { createTraffic } from '../vehicles/Traffic';
 import { WorldEffects } from '../environment/WorldEffects';
 import { DrivingAudio } from './DrivingAudio';
+import { VehiclePhysics } from '../vehicles/VehiclePhysics';
 
 export class MeridianGame {
   private renderer: THREE.WebGLRenderer;
@@ -35,6 +36,9 @@ export class MeridianGame {
   private effects!: WorldEffects;
   private boost = 100;
   private lateralVelocity = 0;
+  private physics = new VehiclePhysics();
+  private physicsReady = false;
+  private modelRoot = new THREE.Group();
   onReady: () => void = () => {};
   onSpeed: (speed: number) => void = () => {};
 
@@ -47,7 +51,7 @@ export class MeridianGame {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.6));
     this.scene.background = new THREE.Color('#6b8589');
-    this.scene.fog = new THREE.FogExp2('#718589', 0.006);
+    this.scene.fog = new THREE.FogExp2('#718589', 0.0018);
     this.camera.position.set(7, 4.3, 10);
     this.camera.lookAt(0, 1, 0);
     this.buildWorld();
@@ -84,14 +88,18 @@ export class MeridianGame {
     createCity(this.scene);
     this.traffic = createTraffic(this.scene);
     this.effects = new WorldEffects(this.scene);
-    this.car = createCar();
-    this.car.position.set(0, 0.02, 5.2);
+    this.car = new THREE.Group();
+    this.modelRoot = createCar();
+    this.modelRoot.position.y = -0.86;
+    this.car.add(this.modelRoot);
+    this.car.position.set(0, 0.76, 5.2);
     this.scene.add(this.car);
     this.wheelGroups = this.car.userData.wheels ?? [];
     this.frontWheels = this.car.userData.frontWheels ?? [];
     this.brakeLightMaterial = this.car.userData.taillightMaterial;
     this.updateAtmosphere();
     // Load the real BMW M4 GLB by default; the procedural car is only a fallback.
+    void this.physics.init().then(() => { this.physicsReady = true; }).catch(error => console.error('Rapier physics failed to initialize.', error));
     void this.selectCar('/assets/cars/bmw-m4-widebody.glb')
       .then(() => this.onReady())
       .catch(error => {
@@ -128,21 +136,24 @@ export class MeridianGame {
     const targetLength = 4.6;
     const scale = targetLength / Math.max(size.x, size.z);
     model.scale.setScalar(scale);
-    model.position.set(-center.x * scale, -bounds.min.y * scale + 0.02, -center.z * scale);
+    model.position.set(-center.x * scale, -bounds.min.y * scale - 0.78, -center.z * scale);
     model.traverse(object => {
       if (object instanceof THREE.Mesh) {
         object.castShadow = true;
         object.receiveShadow = true;
-        if (object.material instanceof THREE.MeshStandardMaterial || object.material instanceof THREE.MeshPhysicalMaterial) {
-          object.material.envMapIntensity = 1.15;
+        const materials = Array.isArray(object.material) ? object.material : [object.material];
+        for (const material of materials) {
+          if (material instanceof THREE.MeshStandardMaterial || material instanceof THREE.MeshPhysicalMaterial) {
+            material.envMapIntensity = 1.25;
+            material.needsUpdate = true;
+          }
         }
       }
     });
-    if (this.car) this.scene.remove(this.car);
-    this.car = new THREE.Group();
-    this.car.add(model);
-    this.car.position.set(0, 0.02, 5.2);
-    this.scene.add(this.car);
+    this.car.remove(this.modelRoot);
+    this.modelRoot = new THREE.Group();
+    this.modelRoot.add(model);
+    this.car.add(this.modelRoot);
     this.wheelGroups = [];
     this.frontWheels = [];
     this.brakeLightMaterial = undefined;
@@ -191,49 +202,41 @@ export class MeridianGame {
     const boosting = this.driving && this.keys.has('shift') && throttle && this.boost > 0;
     if (boosting) this.boost = Math.max(0, this.boost - 24 * dt);
     else this.boost = Math.min(100, this.boost + 8 * dt);
-    if (throttle) this.speed = Math.min(boosting ? 360 : 300, this.speed + (boosting ? 168 : 112) * dt);
-    else this.speed = Math.max(0, this.speed - (brake || handbrake ? 190 : 4.5) * dt);
-    const targetSteer = left ? 1 : right ? -1 : 0;
-    this.steering = THREE.MathUtils.damp(this.steering, targetSteer, 8.5, dt);
-    if (this.driving) {
-      const turnFactor = THREE.MathUtils.clamp(this.speed / 72, 0, 1);
-      const offRoad = Math.abs(this.car.position.x) > 5.35;
-      const grip = handbrake ? .58 : offRoad ? .72 : 1;
-      this.car.rotation.y += this.steering * turnFactor * 1.18 * grip * dt;
-      this.lateralVelocity = THREE.MathUtils.damp(this.lateralVelocity, this.steering * this.speed * (handbrake ? .032 : .012), handbrake ? 2.2 : 5.5, dt);
-      const forward = new THREE.Vector3(Math.sin(this.car.rotation.y), 0, Math.cos(this.car.rotation.y));
-      this.car.position.addScaledVector(forward, -this.speed * dt * (offRoad ? .105 : .17));
-      this.car.position.x += this.lateralVelocity * dt;
-      if (this.car.position.z < -560) this.car.position.z = 560;
-      if (this.car.position.z > 560) this.car.position.z = -560;
-      this.car.position.x = THREE.MathUtils.clamp(this.car.position.x, -8.8, 8.8);
-      if (offRoad) this.speed = Math.max(0, this.speed - 18 * dt);
+
+    if (this.physicsReady) {
+      this.physics.step(dt, {
+        throttle: throttle || boosting,
+        brake,
+        steer: (left ? 1 : 0) - (right ? 1 : 0),
+        handbrake
+      });
+      this.speed = this.physics.speed;
+      this.car.position.copy(this.physics.position);
+      this.car.quaternion.copy(this.physics.quaternion);
     }
-    this.car.position.y = 0.02 + Math.sin(performance.now() * 0.004) * (this.speed > 1 ? 0.009 : 0.002);
-    this.effects.update(dt,this.car.position,this.speed);
-    this.audio.update(this.speed,throttle,boosting,this.paused);
+
+    this.effects.update(dt, this.car.position, Math.abs(this.speed));
+    this.audio.update(Math.abs(this.speed), throttle, boosting, this.paused);
     for (const vehicle of this.traffic) {
       const data = vehicle.userData as { baseZ: number; lane: number; phase: number };
       const direction = vehicle.rotation.y === 0 ? -1 : 1;
       const z = data.baseZ + Math.sin(this.elapsed * 0.18 + data.phase) * 7 + direction * this.elapsed * 2.2;
       vehicle.position.z = ((z + 560) % 1120 + 1120) % 1120 - 560;
     }
-    for (const wheel of this.wheelGroups) wheel.rotation.x -= this.speed * dt * 0.12;
-    for (const wheel of this.frontWheels) wheel.rotation.y = -this.steering * .34;
-    if (this.brakeLightMaterial) this.brakeLightMaterial.emissiveIntensity = brake || handbrake ? 5.2 : 2.4;
-    const offset = this.cameraMode === 0 ? new THREE.Vector3(0, 3.35, 8.6)
-      : this.cameraMode === 1 ? new THREE.Vector3(0, 1.42, -0.05)
-      : new THREE.Vector3(0, 7.2, 13.5);
-    offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.car.rotation.y);
+
+    const offset = this.cameraMode === 0 ? new THREE.Vector3(0, 2.55, 6.2)
+      : this.cameraMode === 1 ? new THREE.Vector3(0, 1.28, -0.05)
+      : new THREE.Vector3(0, 6.8, 11.5);
+    offset.applyQuaternion(this.car.quaternion);
     const target = this.car.position.clone().add(offset);
-    this.camera.position.lerp(target, 1 - Math.exp(-5.2 * dt));
-    const speedFov = this.baseFov + THREE.MathUtils.clamp(this.speed / 300, 0, 1) * 13;
+    this.camera.position.lerp(target, 1 - Math.exp(-6.5 * dt));
+    const speedFov = this.baseFov + THREE.MathUtils.clamp(Math.abs(this.speed) / 220, 0, 1) * 8;
     this.camera.fov = THREE.MathUtils.damp(this.camera.fov, speedFov, 3.5, dt);
     this.camera.updateProjectionMatrix();
-    const look = this.car.position.clone().add(new THREE.Vector3(0, 1.05, 0));
-    if (this.cameraMode !== 1) look.add(new THREE.Vector3(0, 0.2, -7).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.car.rotation.y));
-    else look.add(new THREE.Vector3(0, 0, -18).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.car.rotation.y));
-    this.camera.lookAt(look);
+    const lookOffset = this.cameraMode === 1 ? new THREE.Vector3(0, 0.0, -16) : new THREE.Vector3(0, 0.25, -5.5);
+    lookOffset.applyQuaternion(this.car.quaternion);
+    this.camera.lookAt(this.car.position.clone().add(lookOffset));
     this.onSpeed(this.speed);
   }
+
 }
