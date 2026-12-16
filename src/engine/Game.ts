@@ -137,7 +137,7 @@ export class MeridianGame {
     if (this.car) this.scene.remove(this.car);
     this.car = new THREE.Group();
     this.car.add(model);
-    this.car.position.set(0, 0.02, 5.2);
+    this.car.position.set(0, 0.18, 0);
     this.scene.add(this.car);
     this.wheelGroups = [];
     this.frontWheels = [];
