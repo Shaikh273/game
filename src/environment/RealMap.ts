@@ -53,6 +53,29 @@ function makeTerrainTexture() {
   texture.anisotropy = 8;
   return texture;
 }
+function makeAsphaltTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024; canvas.height = 2048;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#393a3b'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  let seed = 65127;
+  const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  for (let i = 0; i < 185000; i++) {
+    const v = Math.floor(48 + random() * 75);
+    ctx.fillStyle = `rgba(${v},${v},${v},${.035 + random() * .16})`;
+    const x = random() * canvas.width, y = random() * canvas.height, r = .4 + random() * 2.6;
+    ctx.fillRect(x, y, r, r * (1 + random() * 2));
+  }
+  for (let i = 0; i < 24; i++) {
+    const y = random() * canvas.height;
+    ctx.fillStyle = `rgba(15,17,18,${.025 + random() * .035})`;
+    ctx.fillRect(0, y, canvas.width, 2 + random() * 8);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = THREE.RepeatWrapping; texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(1, 18); texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 8;
+  return texture;
+}
 function makePine() {
   const group = new THREE.Group();
   const bark = new THREE.MeshStandardMaterial({ color: '#382d24', roughness: .98 });
@@ -201,7 +224,7 @@ export async function createRealMap(scene: THREE.Scene) {
   roadGeo.setAttribute('position', new THREE.Float32BufferAttribute(roadPositions, 3));
   roadGeo.setAttribute('uv', new THREE.Float32BufferAttribute(roadUvs, 2));
   roadGeo.setIndex(roadIndices); roadGeo.computeVertexNormals();
-  const roadMat = new THREE.MeshStandardMaterial({ color: '#343b3c', roughness: .82, metalness: .025, side: THREE.DoubleSide });
+  const roadMat = new THREE.MeshStandardMaterial({ color: '#b0a8a0', map: makeAsphaltTexture(), roughness: .88, metalness: .015, side: THREE.DoubleSide });
   const asphalt = new THREE.Mesh(roadGeo, roadMat); asphalt.receiveShadow = true; asphalt.castShadow = true; scene.add(asphalt);
 
   // Road shoulders, continuous edge lines, dashed centreline and mountain guardrails.
@@ -232,6 +255,63 @@ export async function createRealMap(scene: THREE.Scene) {
     }
   }
   addForest(scene, road, heightAt);
+
+  // Rural roadside fence, utility poles and overhead cables, matching the Kasumi-valley reference.
+  const fenceMat = new THREE.MeshStandardMaterial({ color: '#c5c9b8', roughness: .78 });
+  const poleMat = new THREE.MeshStandardMaterial({ color: '#51473b', roughness: .92 });
+  const wireMat = new THREE.MeshStandardMaterial({ color: '#252b2c', metalness: .55, roughness: .48 });
+  const fencePoints: THREE.Vector3[][] = [[], []];
+  const utilityPoints: THREE.Vector3[] = [];
+  for (let i = 0; i <= 38; i++) {
+    const t = .04 + i / 38 * .92, p = road.getPointAt(t), tangent = road.getTangentAt(t);
+    const nx = tangent.z, nz = -tangent.x;
+    // White split-rail fence on the forest side.
+    const fx = p.x + nx * 10.1, fz = p.z + nz * 10.1, fy = heightAt(fx, fz);
+    fencePoints[0].push(new THREE.Vector3(fx, fy + .62, fz));
+    fencePoints[1].push(new THREE.Vector3(fx, fy + 1.12, fz));
+    if (i % 3 === 0) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(.16, 1.42, .16), fenceMat);
+      post.position.set(fx, fy + .68, fz); post.castShadow = true; scene.add(post);
+    }
+    // Utility poles and three sagging cables on the open-field side.
+    if (i % 3 === 0) {
+      const ux = p.x - nx * 12.5, uz = p.z - nz * 12.5, uy = heightAt(ux, uz);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(.13, .2, 9.8, 9), poleMat);
+      pole.position.set(ux, uy + 4.9, uz); pole.castShadow = true; scene.add(pole);
+      const cross = new THREE.Mesh(new THREE.BoxGeometry(2.3, .13, .16), poleMat);
+      cross.position.set(ux, uy + 9.2, uz); scene.add(cross);
+      utilityPoints.push(new THREE.Vector3(ux, uy + 9.5, uz));
+    }
+  }
+  for (const points of fencePoints) {
+    scene.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 320, .065, 6, false), fenceMat));
+  }
+  for (let i = 0; i < utilityPoints.length - 1; i++) {
+    for (const offset of [-.78, 0, .78]) {
+      const a = utilityPoints[i].clone().add(new THREE.Vector3(offset, 0, 0));
+      const b = utilityPoints[i + 1].clone().add(new THREE.Vector3(offset, 0, 0));
+      const mid = a.clone().lerp(b, .5); mid.y -= 1.45;
+      const wire = new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a, mid, b), 24, .022, 5, false), wireMat);
+      scene.add(wire);
+    }
+  }
+
+  // Layered distant mountain ridges give the road a readable valley horizon.
+  const ridgeMaterials = ['#35485b', '#40566a', '#4c6374'].map(color => new THREE.MeshStandardMaterial({ color, roughness: 1, side: THREE.DoubleSide }));
+  for (let ridge = 0; ridge < 3; ridge++) {
+    const vertices: number[] = [], faces: number[] = [];
+    const z = -1770 - ridge * 220, width = 3100 + ridge * 380;
+    const points = 90;
+    for (let i = 0; i <= points; i++) {
+      const x = -width / 2 + width * i / points;
+      const peak = 130 + 55 * Math.sin(i * .21 + ridge) + 24 * Math.sin(i * .63 + ridge * 2) + 12 * Math.sin(i * 1.7);
+      vertices.push(x, -8, z, x, peak, z + Math.sin(i * .16) * 32);
+      if (i < points) { const a = i * 2; faces.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3)); geo.setIndex(faces); geo.computeVertexNormals();
+    const mountain = new THREE.Mesh(geo, ridgeMaterials[ridge]); mountain.frustumCulled = false; scene.add(mountain);
+  }
 
   // Natural low grass and rough roadside verges fill the transition from asphalt to forest.
   const grassGeo = new THREE.ConeGeometry(.13, 1.0, 5);
