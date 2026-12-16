@@ -151,7 +151,7 @@ export class MeridianGame {
     if (this.car) this.scene.remove(this.car);
     this.car = new THREE.Group();
     this.car.add(model);
-    this.car.position.set(0, 0.18, 0);
+    this.car.position.set(0, 0.02, 0);
     this.scene.add(this.car);
     this.wheelGroups = [];
     this.frontWheels = [];
@@ -216,19 +216,19 @@ export class MeridianGame {
     this.steering = THREE.MathUtils.damp(this.steering, targetSteer, 8.5, dt);
     if (this.driving) {
       const turnFactor = THREE.MathUtils.clamp(this.speed / 72, 0, 1);
-      const offRoad = Math.abs(this.car.position.x) > 5.35;
+      const roadCenterX = Math.sin(this.car.position.z / 245) * 32 + Math.sin(this.car.position.z / 91) * 5.5 + Math.sin(this.car.position.z / 510) * 17;\n      const offRoad = Math.abs(this.car.position.x - roadCenterX) > 5.35;
       const grip = handbrake ? .58 : offRoad ? .72 : 1;
       this.car.rotation.y += this.steering * turnFactor * 1.18 * grip * dt;
       this.lateralVelocity = THREE.MathUtils.damp(this.lateralVelocity, this.steering * this.speed * (handbrake ? .032 : .012), handbrake ? 2.2 : 5.5, dt);
-      const forward = new THREE.Vector3(Math.sin(this.car.rotation.y), 0, Math.cos(this.car.rotation.y));
+      const roadSlope = (32 / 245) * Math.cos(this.car.position.z / 245) + (5.5 / 91) * Math.cos(this.car.position.z / 91) + (17 / 510) * Math.cos(this.car.position.z / 510);\n      const roadYaw = Math.atan(roadSlope);\n      this.car.rotation.y = THREE.MathUtils.damp(this.car.rotation.y, roadYaw + this.steering * turnFactor * .42, 3.8, dt);\n      const forward = new THREE.Vector3(Math.sin(this.car.rotation.y), 0, Math.cos(this.car.rotation.y));
       this.car.position.addScaledVector(forward, -this.speed * dt * (offRoad ? .105 : .17));
       this.car.position.x += this.lateralVelocity * dt;
       if (this.car.position.z < -2850) this.car.position.z = 2850;
       if (this.car.position.z > 2850) this.car.position.z = -2850;
-      this.car.position.x = THREE.MathUtils.clamp(this.car.position.x, -8.8, 8.8);
+      this.car.position.x = THREE.MathUtils.clamp(this.car.position.x, roadCenterX - 8.8, roadCenterX + 8.8);
       if (offRoad) this.speed = Math.max(0, this.speed - 18 * dt);
     }
-    this.car.position.y = 0.12 + Math.sin(performance.now() * 0.004) * (this.speed > 1 ? 0.009 : 0.002);
+    this.car.position.y = 0.02 + Math.sin(performance.now() * 0.004) * (this.speed > 1 ? 0.009 : 0.002);
     this.effects.update(dt,this.car.position,this.speed);
     this.audio.update(this.speed,throttle,boosting,this.paused);
     for (const vehicle of this.traffic) {
