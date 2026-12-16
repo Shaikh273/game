@@ -36,7 +36,7 @@ function makeTerrainTexture() {
   canvas.width = canvas.height = 1024;
   const ctx = canvas.getContext('2d')!;
   const gradient = ctx.createLinearGradient(0, 0, 1024, 1024);
-  gradient.addColorStop(0, '#344b3c'); gradient.addColorStop(.48, '#657452'); gradient.addColorStop(1, '#293d32');
+  gradient.addColorStop(0, '#96978d'); gradient.addColorStop(.48, '#b1afa1'); gradient.addColorStop(1, '#85877d');
   ctx.fillStyle = gradient; ctx.fillRect(0, 0, 1024, 1024);
   let seed = 92831;
   const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
@@ -132,9 +132,10 @@ export async function createRealMap(scene: THREE.Scene) {
   const centerPxY = (centerTile.y - originY) * TILE;
   const worldWidth = 2 * Math.PI * 6378137 * Math.cos(THREE.MathUtils.degToRad(CENTER.lat)) / (2 ** ZOOM) * GRID;
   const metresPerPixel = worldWidth / (GRID * TILE);
+  const baseHeight = elevation ? terrarium(elevation, centerPxX, centerPxY) : 0;
   const heightAt = (x: number, z: number) => {
     if (!elevation) return fallbackHeight(x, z);
-    return terrarium(elevation, centerPxX + x / metresPerPixel, centerPxY + z / metresPerPixel);
+    return terrarium(elevation, centerPxX + x / metresPerPixel, centerPxY + z / metresPerPixel) - baseHeight;
   };
 
   // A high-resolution, vertex-coloured terrain mesh avoids stretched satellite imagery.
@@ -182,7 +183,7 @@ export async function createRealMap(scene: THREE.Scene) {
     const t = i / samples, p = road.getPointAt(t), tangent = road.getTangentAt(t);
     const nx = tangent.z, nz = -tangent.x;
     const bank = THREE.MathUtils.clamp((tangent.x * .12), -.055, .055);
-    const y = heightAt(p.x, p.z) + .42;
+    const y = heightAt(p.x, p.z) + .12;
     roadPositions.push(p.x + nx * halfWidth, y + bank * halfWidth, p.z + nz * halfWidth);
     roadPositions.push(p.x - nx * halfWidth, y - bank * halfWidth, p.z - nz * halfWidth);
     roadUvs.push(0, t * 95, 1, t * 95);
@@ -206,7 +207,7 @@ export async function createRealMap(scene: THREE.Scene) {
   const edges: THREE.Vector3[][] = [[], []], rails: THREE.Vector3[][] = [[], []];
   for (let i = 0; i <= samples; i += 1) {
     const t = i / samples, p = road.getPointAt(t), tangent = road.getTangentAt(t);
-    const nx = tangent.z, nz = -tangent.x, y = heightAt(p.x, p.z) + .49;
+    const nx = tangent.z, nz = -tangent.x, y = heightAt(p.x, p.z) + .18;
     for (let side = 0; side < 2; side++) {
       const sign = side === 0 ? 1 : -1;
       edges[side].push(new THREE.Vector3(p.x + nx * sign * 6.12, y, p.z + nz * sign * 6.12));
@@ -248,5 +249,5 @@ export async function createRealMap(scene: THREE.Scene) {
   attribution.textContent = elevation ? 'Terrain elevation © AWS Terrain Tiles · Hakone, Kanagawa, Japan' : 'Procedural mountain fallback · Hakone, Kanagawa, Japan';
   attribution.style.cssText = 'position:fixed;right:10px;bottom:8px;z-index:20;padding:5px 8px;background:#061116b8;color:#d8e4df;font:10px Manrope,Arial,sans-serif;letter-spacing:.02em;pointer-events:none';
   document.body.appendChild(attribution);
-  return { terrain, road: asphalt, baseHeight: heightAt(0, 0), center: CENTER, attribution };
+  return { terrain, road: asphalt, baseHeight, center: CENTER, attribution };
 }
