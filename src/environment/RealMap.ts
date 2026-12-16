@@ -76,6 +76,7 @@ export async function createRealMap(scene: THREE.Scene) {
   let closestDistance = Infinity;
   let closestPoint = new THREE.Vector3();
   let roadHeading = new THREE.Vector2(0, 1);
+  let closestElevation = 0;
   const texture = new THREE.CanvasTexture(imagery.canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
@@ -135,6 +136,9 @@ export async function createRealMap(scene: THREE.Scene) {
       if (distance < closestDistance) {
         closestDistance = distance;
         closestPoint.copy(midpoint);
+        const midLat = (p.lat + q.lat) / 2, midLon = (p.lon + q.lon) / 2;
+        const midPixel = mapPixel(midLat, midLon, origin);
+        closestElevation = heightAt(elevationPixels, midPixel.x, midPixel.y) - baseHeight;
         roadHeading.set(b.x - a.x, b.z - a.z).normalize();
       }
       const dx = b.x - c.x, dz = b.z - c.z, len = Math.hypot(dx, dz) || 1;
@@ -161,7 +165,7 @@ export async function createRealMap(scene: THREE.Scene) {
   const angle = Math.atan2(-roadHeading.x, roadHeading.y);
   world.rotation.y = angle;
   const shifted = closestPoint.applyAxisAngle(new THREE.Vector3(0, 1, 0), angle);
-  world.position.set(-shifted.x, 0, -shifted.z);
+  world.position.set(-shifted.x, -closestElevation, -shifted.z);
   scene.add(world);
 
   const attribution = document.createElement('div');
