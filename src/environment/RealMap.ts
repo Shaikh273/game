@@ -55,17 +55,22 @@ function makeTerrainTexture() {
 }
 function makePine() {
   const group = new THREE.Group();
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(.13, .25, 7, 8), new THREE.MeshStandardMaterial({ color: '#493b2c', roughness: 1 }));
-  trunk.position.y = 3.5; group.add(trunk);
-  const greens = ['#142b23', '#1b382b', '#244333', '#2c4a37'];
-  for (let i = 0; i < 5; i++) {
-    const radius = 2.35 - i * .39, height = 3.6 - i * .32;
-    const crown = new THREE.Mesh(new THREE.ConeGeometry(radius, height, 10, 2), new THREE.MeshStandardMaterial({ color: greens[i % greens.length], roughness: .96 }));
-    crown.position.y = 3.1 + i * .82;
-    crown.rotation.y = i * .47;
-    crown.castShadow = true;
-    group.add(crown);
-  }
+  const bark = new THREE.MeshStandardMaterial({ color: '#382d24', roughness: .98 });
+  const foliage = ['#10251e', '#173126', '#203b2d', '#294332', '#344b38'].map(color => new THREE.MeshStandardMaterial({ color, roughness: .96 }));
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(.12, .38, 11, 9), bark);
+  trunk.position.y = 5.5; trunk.castShadow = true; group.add(trunk);
+  // Irregular overlapping foliage masses create a broken, natural conifer silhouette rather than stacked cones.
+  const clumps = [
+    [-1.05, 5.0, .25, 2.0, 2.5, 1.8], [.95, 6.1, -.35, 2.15, 2.9, 1.9],
+    [-.55, 7.35, -.45, 1.85, 2.65, 1.75], [.72, 8.65, .35, 1.6, 2.55, 1.6],
+    [-.35, 10.0, .05, 1.35, 2.45, 1.35], [.2, 11.1, -.1, .92, 1.9, .95],
+    [-1.45, 4.0, -.2, 1.45, 1.75, 1.45], [1.45, 4.5, .35, 1.35, 1.8, 1.35]
+  ];
+  clumps.forEach((v, i) => {
+    const leaf = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 2), foliage[i % foliage.length]);
+    leaf.position.set(v[0], v[1], v[2]); leaf.scale.set(v[3], v[4], v[5]);
+    leaf.rotation.set(i * .37, i * .81, i * .23); leaf.castShadow = true; leaf.receiveShadow = true; group.add(leaf);
+  });
   return group;
 }
 function addForest(scene: THREE.Scene, road: THREE.CatmullRomCurve3, heightAt: (x:number,z:number)=>number) {
@@ -75,7 +80,7 @@ function addForest(scene: THREE.Scene, road: THREE.CatmullRomCurve3, heightAt: (
   const treeMats: THREE.Material[] = [];
   tree.traverse(o => { if (o instanceof THREE.Mesh) { treeGeo.push(o.geometry); if (Array.isArray(o.material)) treeMats.push(...o.material); else treeMats.push(o.material); } });
   const dummy = new THREE.Object3D();
-  const count = 1100;
+  const count = 1450;
   const trunk = new THREE.InstancedMesh(treeGeo[0], treeMats[0], count);
   const crowns = treeGeo.slice(1).map((geo, i) => new THREE.InstancedMesh(geo, treeMats[i + 1], count));
   for (let i = 0; i < count; i++) {
@@ -83,10 +88,10 @@ function addForest(scene: THREE.Scene, road: THREE.CatmullRomCurve3, heightAt: (
     const point = road.getPointAt(t);
     const tangent = road.getTangentAt(t);
     const side = random() > .5 ? 1 : -1;
-    const distance = 13 + random() * 74;
+    const distance = 15 + random() * 105;
     const x = point.x + tangent.z * side * distance + (random() - .5) * 13;
     const z = point.z - tangent.x * side * distance + (random() - .5) * 13;
-    const scale = .72 + random() * 1.45;
+    const scale = .68 + random() * 1.55;
     const y = heightAt(x, z);
     dummy.position.set(x, y, z); dummy.scale.setScalar(scale); dummy.rotation.y = random() * Math.PI * 2; dummy.updateMatrix();
     trunk.setMatrixAt(i, dummy.matrix);
@@ -95,7 +100,7 @@ function addForest(scene: THREE.Scene, road: THREE.CatmullRomCurve3, heightAt: (
   trunk.castShadow = true; trunk.receiveShadow = true; scene.add(trunk);
   crowns.forEach(mesh => { mesh.castShadow = true; mesh.receiveShadow = true; scene.add(mesh); });
 
-  const rockGeo = new THREE.DodecahedronGeometry(1, 1);
+  const rockGeo = new THREE.DodecahedronGeometry(1, 2);
   const rockMat = new THREE.MeshStandardMaterial({ color: '#65695c', roughness: .98 });
   const rocks = new THREE.InstancedMesh(rockGeo, rockMat, 420);
   for (let i = 0; i < 420; i++) {
