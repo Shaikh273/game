@@ -73,7 +73,7 @@ function addForest(scene: THREE.Scene, road: THREE.CatmullRomCurve3, heightAt: (
   const tree = makePine();
   const treeGeo: THREE.BufferGeometry[] = [];
   const treeMats: THREE.Material[] = [];
-  tree.traverse(o => { if (o instanceof THREE.Mesh) { treeGeo.push(o.geometry); treeMats.push(o.material); } });
+  tree.traverse(o => { if (o instanceof THREE.Mesh) { treeGeo.push(o.geometry); if (Array.isArray(o.material)) treeMats.push(...o.material); else treeMats.push(o.material); } });
   const dummy = new THREE.Object3D();
   const count = 1100;
   const trunk = new THREE.InstancedMesh(treeGeo[0], treeMats[0], count);
