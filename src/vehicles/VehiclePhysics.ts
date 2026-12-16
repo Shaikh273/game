@@ -128,9 +128,15 @@ export class VehiclePhysics {
 
     const mass = 1120;
     let longitudinalForce = 0;
-    if (input.brake && Math.abs(longitudinal) > 0.12) {
-      // Service brakes bring the car to a stop; they never silently engage reverse.
-      longitudinalForce = -Math.sign(longitudinal) * 22000;
+    const brakeDeceleration = 24; // m/s²; strong, predictable service braking.
+    if (input.brake) {
+      // Prevent the brake impulse from crossing zero and accidentally rolling the car backwards.
+      if (Math.abs(longitudinal) <= brakeDeceleration * dt) {
+        const corrected = velocity3.clone().addScaledVector(forward, -longitudinal);
+        this.chassis.setLinvel({ x: corrected.x, y: corrected.y, z: corrected.z }, true);
+      } else {
+        longitudinalForce = -Math.sign(longitudinal) * mass * brakeDeceleration;
+      }
     } else if (input.reverse && Math.abs(longitudinal) < 1.2) {
       longitudinalForce = -4600;
     } else if (input.throttle) {
@@ -186,8 +192,10 @@ export class VehiclePhysics {
     }
 
     // Handbrake locks rear axle response and increases yaw freedom.
-    if (input.handbrake && Math.abs(longitudinal) > 2) {
-      const rearLock = forward.clone().multiplyScalar(-Math.sign(longitudinal) * 1800);
+    if (input.handbrake && Math.abs(longitudinal) > 0.5) {
+      // Rear-wheel lock is deliberately weaker than the service brake, but strong enough
+      // to scrub speed quickly and initiate a controlled slide.
+      const rearLock = forward.clone().multiplyScalar(-Math.sign(longitudinal) * 9000);
       this.chassis.addForce({ x: rearLock.x, y: rearLock.y, z: rearLock.z }, true);
     }
 
@@ -197,7 +205,22 @@ export class VehiclePhysics {
     const afterQ = this.chassis.rotation();
     const afterForward = new THREE.Vector3(0, 0, -1).applyQuaternion(new THREE.Quaternion(afterQ.x, afterQ.y, afterQ.z, afterQ.w));
     this.speedKmh = (after.x * afterForward.x + after.y * afterForward.y + after.z * afterForward.z) * 3.6;
-    if (Math.abs(this.speedKmh) < 0.7) { this.speedKmh = 0; this.gear = 'N'; }
+    if (Math.abs(this.speedKmh) < 0.7) {
+      this.speedKmh = 0;
+      this.gear = 'N';
+      if (input.brake) {
+        const stoppedVelocity = this.chassis.linvel();
+        const stoppedForward = new THREE.Vector3(0, 0, -1).applyQuaternion(new THREE.Quaternion(afterQ.x, afterQ.y, afterQ.z, afterQ.w));
+        const velocityAlongForward = stoppedVelocity.x * stoppedForward.x + stoppedVelocity.y * stoppedForward.y + stoppedVelocity.z * stoppedForward.z;
+        if (Math.abs(velocityAlongForward) < 0.2) {
+          this.chassis.setLinvel({
+            x: stoppedVelocity.x - stoppedForward.x * velocityAlongForward,
+            y: stoppedVelocity.y - stoppedForward.y * velocityAlongForward,
+            z: stoppedVelocity.z - stoppedForward.z * velocityAlongForward
+          }, true);
+        }
+      }
+    }
     else if (this.speedKmh > 1.5) this.gear = 'D';
     else if (this.speedKmh < -1.5) this.gear = 'R';
   }
