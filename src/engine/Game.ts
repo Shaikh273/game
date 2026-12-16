@@ -246,6 +246,7 @@ export class MeridianGame {
     this.elapsed += dt;
     const throttle = this.driving && (this.keys.has('w') || this.keys.has('arrowup'));
     const brake = this.driving && (this.keys.has('s') || this.keys.has('arrowdown'));
+    const reverse = this.driving && this.keys.has('r');
     const left = this.driving && (this.keys.has('a') || this.keys.has('arrowleft'));
     const right = this.driving && (this.keys.has('d') || this.keys.has('arrowright'));
     const handbrake = this.driving && this.keys.has(' ');
@@ -257,6 +258,7 @@ export class MeridianGame {
       this.physics.step(dt, {
         throttle: throttle || boosting,
         brake,
+        reverse,
         steer: (left ? 1 : 0) - (right ? 1 : 0),
         handbrake
       });
