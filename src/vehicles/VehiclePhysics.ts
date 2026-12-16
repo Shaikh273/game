@@ -176,22 +176,19 @@ export class VehiclePhysics {
       const origin = wheelWorld.clone().add(up.clone().multiplyScalar(0.02));
       const ray = new RAPIER.Ray(origin, rayDirection);
       const hit = this.world.castRayAndGetNormal(ray, this.wheelRadius + this.suspensionRest + this.suspensionTravel, true, undefined, undefined, undefined, this.chassis);
-      wheel.previousCompression = wheel.compression;
       if (hit) {
         const distance = hit.timeOfImpact;
         const compression = THREE.MathUtils.clamp(this.wheelRadius + this.suspensionRest - distance, 0, this.suspensionTravel);
+        const compressionVelocity = wheel.suspensionInitialized
+          ? THREE.MathUtils.clamp((compression - wheel.compression) / Math.max(dt, 1 / 240), -0.65, 0.65)
+          : 0;
+        wheel.previousCompression = wheel.compression;
         wheel.compression = compression;
-        // Clamp damper velocity to prevent the first contact frame from producing an
-        // enormous impulse (the previous uninitialized compression was interpreted as
-        // a full-speed suspension impact and launched the chassis into the air).
-        const compressionVelocity = THREE.MathUtils.clamp(
-          (compression - wheel.previousCompression) / Math.max(dt, 1 / 240),
-          -1.2,
-          1.2
-        );
+        wheel.suspensionInitialized = true;
+        // Limit each spring so the initial contact cannot overpower the car's weight.
         const springForce = Math.max(0, compression * this.springRate + compressionVelocity * this.damperRate);
         const contactNormal = new THREE.Vector3(hit.normal.x, hit.normal.y, hit.normal.z);
-        const force = contactNormal.multiplyScalar(Math.min(springForce, 8500));
+        const force = contactNormal.multiplyScalar(Math.min(springForce, 3200));
         const point = wheelWorld.clone().add(rayDirection.clone().multiplyScalar(distance));
         this.chassis.addForceAtPoint({ x: force.x, y: force.y, z: force.z }, { x: point.x, y: point.y, z: point.z }, true);
       } else {
