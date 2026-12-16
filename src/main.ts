@@ -42,7 +42,7 @@ const pauseOverlay = document.querySelector<HTMLElement>('#pause-overlay')!;
 const speed = document.querySelector<HTMLElement>('#speed')!;
 const gear = document.querySelector<HTMLElement>('#gear')!;
 
-const drive = () => { menu.hidden = true; hud.hidden = false; game.setDriving(true); };
+const drive = () => { menu.hidden = true; hud.hidden = false; root.querySelector('.shell')?.classList.add('is-driving'); game.setDriving(true); };
 const carChoice = document.querySelector<HTMLSelectElement>('#car-choice')!;
 const carFile = document.querySelector<HTMLInputElement>('#car-file')!;
 const carStatus = document.querySelector<HTMLElement>('#car-status')!;
