@@ -38,6 +38,7 @@ export class MeridianGame {
     this.bindInput();
     this.resize();
     window.addEventListener('resize', this.resize);
+    window.setTimeout(() => this.onReady(), 1100);
   }
 
   private buildWorld() {
@@ -86,6 +87,10 @@ export class MeridianGame {
   };
 
   setDriving(value: boolean) { this.driving = value; }
+  setVirtualKey(key: string, pressed: boolean) {
+    if (pressed) this.keys.add(key.toLowerCase());
+    else this.keys.delete(key.toLowerCase());
+  }
   setPaused(value: boolean) { this.paused = value; }
   get isPaused() { return this.paused; }
   toggleCamera() { this.cameraMode = (this.cameraMode + 1) % 3; }
