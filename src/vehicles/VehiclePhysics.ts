@@ -44,13 +44,26 @@ export class VehiclePhysics {
       const tangent = b.clone().sub(a).normalize();
       const length = a.distanceTo(b);
       const yaw = Math.atan2(tangent.x, tangent.z);
+      const rotation = { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) };
       this.world.createCollider(
         RAPIER.ColliderDesc.cuboid(7.35, .12, length * .54)
           .setTranslation(center.x, -.155, center.z)
-          .setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) })
+          .setRotation(rotation)
           .setFriction(1.05),
         road
       );
+      const normal = new THREE.Vector3(tangent.z, 0, -tangent.x).normalize();
+      for (const side of [-1, 1]) {
+        const rail = center.clone().addScaledVector(normal, side * 9.7);
+        this.world.createCollider(
+          RAPIER.ColliderDesc.cuboid(.12, .52, length * .54)
+            .setTranslation(rail.x, .53, rail.z)
+            .setRotation(rotation)
+            .setFriction(.58)
+            .setRestitution(.12),
+          road
+        );
+      }
     }
     const shoulder = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
     this.world.createCollider(
