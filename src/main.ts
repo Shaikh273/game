@@ -1,0 +1,55 @@
+import './style.css';
+import { MeridianGame } from './engine/Game';
+
+const root = document.querySelector<HTMLDivElement>('#root')!;
+root.innerHTML = `
+  <main class="shell">
+    <canvas id="world" aria-label="MERIDIAN 3D driving world"></canvas>
+    <div class="vignette"></div>
+    <header class="topbar"><a class="brand" href="#"><span class="brand-mark">M</span><span>MERIDIAN</span></a><div class="top-meta"><span class="live-dot"></span> OPEN WORLD PROJECT <i></i> BUILD 0.1.0</div></header>
+    <section class="menu" id="menu">
+      <div class="menu-kicker"><span class="line"></span> THE LONG WAY HOME</div>
+      <h1>Find your<br><em>own road.</em></h1>
+      <p class="intro">A quiet stretch of road. A machine built to move.<br>Nothing between you and the horizon.</p>
+      <div class="menu-actions">
+        <button class="start-button" id="drive"><span>ENTER THE WORLD</span><b>↗</b></button>
+        <button class="text-button" id="settings">SETTINGS <span>＋</span></button>
+      </div>
+      <div class="settings-panel" id="settings-panel" hidden>
+        <div class="settings-head"><span>GRAPHICS</span><button id="close-settings">×</button></div>
+        <label>Render quality <select id="quality"><option value="1">High</option><option value="0.75">Balanced</option><option value="0.5">Performance</option></select></label>
+        <label>Atmosphere <select id="atmosphere"><option value="dusk">Blue hour</option><option value="day">Daylight</option><option value="mist">Misty</option></select></label>
+      </div>
+      <div class="menu-foot"><span>JAPAN · KITANO REGION</span><span>FREE ROAM / NO DESTINATION</span></div>
+    </section>
+    <section class="hud" id="hud" hidden>
+      <div class="hud-location"><span class="live-dot"></span><div><small>YOU ARE EXPLORING</small><strong>KITANO FOREST ROAD</strong></div></div>
+      <div class="hud-top-right"><button id="camera">CAMERA <b>V</b></button><button id="pause">PAUSE <b>ESC</b></button></div>
+      <div class="drive-hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>DRIVE</span><kbd>SPACE</kbd><span>HANDBRAKE</span></div>
+      <div class="speed"><div class="speed-number"><strong id="speed">000</strong><span>KM/H</span></div><div class="gear">D</div></div>
+      <div class="pause-overlay" id="pause-overlay" hidden><span>TAKE YOUR TIME</span><h2>Paused.</h2><button id="resume">BACK TO THE ROAD ↗</button></div>
+    </section>
+    <div class="loading" id="loading"><div class="loading-logo">M</div><div class="loading-title">MERIDIAN</div><div class="loading-bar"><i></i></div><small>PREPARING THE OPEN ROAD</small></div>
+    <div class="toast" id="toast"></div>
+  </main>`;
+
+const game = new MeridianGame(document.querySelector<HTMLCanvasElement>('#world')!);
+const menu = document.querySelector<HTMLElement>('#menu')!;
+const hud = document.querySelector<HTMLElement>('#hud')!;
+const pauseOverlay = document.querySelector<HTMLElement>('#pause-overlay')!;
+const speed = document.querySelector<HTMLElement>('#speed')!;
+
+const drive = () => { menu.hidden = true; hud.hidden = false; game.setDriving(true); };
+document.querySelector('#drive')!.addEventListener('click', drive);
+document.querySelector('#settings')!.addEventListener('click', () => document.querySelector<HTMLElement>('#settings-panel')!.hidden = false);
+document.querySelector('#close-settings')!.addEventListener('click', () => document.querySelector<HTMLElement>('#settings-panel')!.hidden = true);
+document.querySelector<HTMLSelectElement>('#quality')!.addEventListener('change', e => game.setQuality(Number((e.target as HTMLSelectElement).value)));
+document.querySelector<HTMLSelectElement>('#atmosphere')!.addEventListener('change', e => game.setAtmosphere((e.target as HTMLSelectElement).value));
+document.querySelector('#camera')!.addEventListener('click', () => game.toggleCamera());
+document.querySelector('#pause')!.addEventListener('click', () => togglePause(true));
+document.querySelector('#resume')!.addEventListener('click', () => togglePause(false));
+function togglePause(value: boolean) { game.setPaused(value); pauseOverlay.hidden = !value; }
+window.addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.hidden) return; if (e.key === 'Escape' && !hud.hidden) togglePause(!game.isPaused); });
+game.onSpeed = value => speed.textContent = String(Math.round(value)).padStart(3, '0');
+game.onReady = () => { document.querySelector<HTMLElement>('#loading')!.classList.add('done'); };
+game.start();
