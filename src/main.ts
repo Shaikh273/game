@@ -26,8 +26,8 @@ root.innerHTML = `
     <section class="hud" id="hud" hidden>
       <div class="hud-location"><span class="live-dot"></span><div><small>YOU ARE EXPLORING</small><strong>KITANO FOREST ROAD</strong></div></div>
       <div class="hud-top-right"><button id="camera">CAMERA <b>V</b></button><button id="pause">PAUSE <b>ESC</b></button></div>
-      <div class="drive-hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>DRIVE</span><kbd>SPACE</kbd><span>HANDBRAKE</span></div>
-      <div class="touch-controls" aria-label="Touch driving controls"><div class="touch-steer"><button data-key="a" aria-label="Steer left">‹</button><button data-key="d" aria-label="Steer right">›</button></div><div class="touch-pedals"><button data-key=" " class="touch-brake">BRAKE</button><button data-key="w" class="touch-accelerate">ACCELERATE</button></div></div>
+      <div class="drive-hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>DRIVE</span><kbd>R</kbd><span>REVERSE</span><kbd>SPACE</kbd><span>HANDBRAKE</span></div>
+      <div class="touch-controls" aria-label="Touch driving controls"><div class="touch-steer"><button data-key="a" aria-label="Steer left">‹</button><button data-key="d" aria-label="Steer right">›</button></div><div class="touch-pedals"><button data-key="s" class="touch-brake">BRAKE</button><button data-key="w" class="touch-accelerate">ACCELERATE</button></div></div>
       <div class="speed"><div class="speed-number"><strong id="speed">000</strong><span>KM/H</span></div><div class="gear" id="gear">N</div></div>
       <div class="pause-overlay" id="pause-overlay" hidden><span>TAKE YOUR TIME</span><h2>Paused.</h2><button id="resume">BACK TO THE ROAD ↗</button></div>
     </section>
