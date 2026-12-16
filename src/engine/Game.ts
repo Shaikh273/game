@@ -51,6 +51,7 @@ export class MeridianGame {
   private lateralVelocity = 0;
   private physics = new VehiclePhysics();
   private physicsReady = false;
+  private physicsInitialization?: Promise<void>;
   private modelRoot = new THREE.Group();
   private roadCurve: THREE.Curve<THREE.Vector3> = createRoadCurve();
   private environmentRoot = new THREE.Group();
@@ -154,7 +155,7 @@ export class MeridianGame {
     this.brakeLightMaterial = this.car.userData.taillightMaterial;
     this.updateAtmosphere();
     // Load the real BMW M4 GLB by default; the procedural car is only a fallback.
-    void this.physics.init(this.roadCurve, 0.5).then(() => { this.physicsReady = true; this.car.position.copy(this.physics.position); this.car.quaternion.copy(this.physics.quaternion); }).catch(error => console.error('Rapier physics failed to initialize.', error));
+    this.physicsInitialization = this.physics.init(this.roadCurve, 0.5).then(() => { this.physicsReady = true; this.car.position.copy(this.physics.position); this.car.quaternion.copy(this.physics.quaternion); }).catch(error => { console.error('Rapier physics failed to initialize.', error); });
     void this.selectCar('/assets/cars/bmw-m4-widebody.glb')
       .then(() => this.onReady())
       .catch(error => {
@@ -197,6 +198,7 @@ export class MeridianGame {
     this.buildLocation(id);
     if (id === 'harbor') this.roadCurve = createHarborRoadCurve();
     else this.roadCurve = createRoadCurve();
+    if (this.physicsInitialization) await this.physicsInitialization;
     if (this.physicsReady) {
       await this.physics.changeRoute(this.roadCurve, id === 'harbor' ? .02 : .5);
       this.car.position.copy(this.physics.position);
