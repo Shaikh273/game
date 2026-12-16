@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { Sky } from 'three/addons/objects/Sky.js';
 import { createCar } from '../vehicles/Car';
 import { createRealMap } from '../environment/RealMap';
 import { WorldEffects } from '../environment/WorldEffects';
@@ -8,6 +9,7 @@ import { DrivingAudio } from './DrivingAudio';
 
 export class MeridianGame {
   private renderer: THREE.WebGLRenderer;
+  private sky!: Sky;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(56, 1, 0.1, 8000);
   private car!: THREE.Group;
@@ -48,8 +50,8 @@ export class MeridianGame {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.6));
-    this.scene.background = new THREE.Color('#6b8589');
-    this.scene.fog = new THREE.FogExp2('#718589', 0.00018);
+    this.scene.background = new THREE.Color('#b5a4aa');
+    this.scene.fog = new THREE.FogExp2('#87919a', 0.00024);
     this.camera.position.set(7, 4.3, 10);
     this.camera.lookAt(0, 1, 0);
     this.buildWorld();
@@ -61,19 +63,28 @@ export class MeridianGame {
   }
 
   private buildWorld() {
-    const hemi = new THREE.HemisphereLight(0xd8e5e7, 0x18251f, 1.45);
+    this.sky = new Sky();
+    this.sky.scale.setScalar(4200);
+    this.sky.material.uniforms['turbidity'].value = 9;
+    this.sky.material.uniforms['rayleigh'].value = 2.2;
+    this.sky.material.uniforms['mieCoefficient'].value = 0.006;
+    this.sky.material.uniforms['mieDirectionalG'].value = 0.82;
+    const skySun = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(82), THREE.MathUtils.degToRad(205));
+    this.sky.material.uniforms['sunPosition'].value.copy(skySun);
+    this.scene.add(this.sky);
+    const hemi = new THREE.HemisphereLight(0xd8e5e7, 0x18251f, 1.15);
     this.scene.add(hemi);
-    const sun = new THREE.DirectionalLight(0xffd9b4, 3.1);
-    sun.position.set(-55, 85, 42);
+    const sun = new THREE.DirectionalLight(0xffc9ae, 2.65);
+    sun.position.set(-95, 28, -115);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(4096, 4096);
+    sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.camera.left = -65; sun.shadow.camera.right = 65;
     sun.shadow.camera.top = 80; sun.shadow.camera.bottom = -80;
     sun.shadow.bias = -0.0002;
     sun.shadow.normalBias = 0.025;
     this.scene.add(sun);
-    const rim = new THREE.DirectionalLight(0x91c7d0, 1.45);
-    rim.position.set(48, 22, -65); this.scene.add(rim);
+    const rim = new THREE.DirectionalLight(0x9bb8cb, 1.7);
+    rim.position.set(48, 36, 85); this.scene.add(rim);
     const lowFill = new THREE.PointLight(0x9fc4c2, 24, 95, 2);
     lowFill.position.set(-12, 7, -28); this.scene.add(lowFill);
 
@@ -161,7 +172,7 @@ export class MeridianGame {
 
   private updateAtmosphere() {
     const presets: Record<string, { sky: string; fog: string; density: number; exposure: number; sun: number }> = {
-      dusk: { sky: '#71888c', fog: '#7b9090', density: 0.00018, exposure: 1.08, sun: 3.1 },
+      dusk: { sky: '#b5a4aa', fog: '#87919a', density: 0.00024, exposure: 1.08, sun: 2.65 },
       day: { sky: '#a4c5ce', fog: '#a4c5ce', density: 0.00012, exposure: 1.22, sun: 3.7 },
       mist: { sky: '#a0aeaa', fog: '#a0aeaa', density: 0.00065, exposure: 1.02, sun: 1.7 }
     };
