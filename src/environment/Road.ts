@@ -90,7 +90,7 @@ export function createRoad(scene: THREE.Scene) {
       inner.y=outer.y=-.075;
       shoulderPositions.push(inner.x,inner.y,inner.z,outer.x,outer.y,outer.z);
       shoulderUvs.push(0,t*42,1,t*42);
-      if(i<segments){const a=i*2,b=a+1,c=a+2,d=a+3;shoulderIndices.push(a,b,c,b,d,c);}
+      if(i<segments){const a=i*2,b=a+1,c=a+2,d=a+3;if(side<0)shoulderIndices.push(a,b,c,b,d,c);else shoulderIndices.push(a,c,b,b,c,d);}
     }
     const shoulderGeometry=new THREE.BufferGeometry();
     shoulderGeometry.setAttribute('position',new THREE.Float32BufferAttribute(shoulderPositions,3));
