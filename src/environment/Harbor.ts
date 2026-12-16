@@ -87,9 +87,9 @@ function darken(material: THREE.MeshStandardMaterial, factor: number) {
 export function createHarbor(scene: THREE.Scene) {
   const concrete = new THREE.MeshStandardMaterial({ color: '#777d7b', roughness: 0.94 });
   // A broad wet concrete terminal apron surrounds the existing drivable route.
-  const apron = new THREE.Mesh(new THREE.PlaneGeometry(1100, 1100), concrete);
+  const apron = new THREE.Mesh(new THREE.PlaneGeometry(650, 900), concrete);
   apron.rotation.x = -Math.PI / 2;
-  apron.position.set(0, -0.19, 0);
+  apron.position.set(-80, -0.19, -35);
   apron.receiveShadow = true;
   scene.add(apron);
 
