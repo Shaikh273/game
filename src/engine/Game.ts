@@ -15,6 +15,9 @@ import { DrivingAudio } from './DrivingAudio';
 import { VehiclePhysics } from '../vehicles/VehiclePhysics';
 import { createRoadCurve } from '../environment/Road';
 import { createHarbor } from '../environment/Harbor';
+import { createHarborRoad, createHarborRoadCurve } from '../environment/HarborRoad';
+import { createForest } from '../environment/Forest';
+import { createCity } from '../environment/City';
 
 export class MeridianGame {
   private renderer: THREE.WebGLRenderer;
@@ -49,10 +52,13 @@ export class MeridianGame {
   private physics = new VehiclePhysics();
   private physicsReady = false;
   private modelRoot = new THREE.Group();
-  private roadCurve = createRoadCurve();
+  private roadCurve: THREE.Curve<THREE.Vector3> = createRoadCurve();
+  private environmentRoot = new THREE.Group();
+  private locationId = 'kitano';
   onReady: () => void = () => {};
   onSpeed: (speed: number) => void = () => {};
   onGear: (gear: string) => void = () => {};
+  onLocation: (location: string) => void = () => {};
 
   constructor(private canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -134,12 +140,8 @@ export class MeridianGame {
     grassTexture.repeat.set(48, 48);
     grassTexture.colorSpace = THREE.SRGBColorSpace;
     grassTexture.anisotropy = 8;
-    const groundMat = new THREE.MeshStandardMaterial({ color: '#a2a99a', map: grassTexture, roughness: 1 });
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(1800, 1800), groundMat);
-    ground.rotation.x = -Math.PI / 2; ground.position.y = -0.16; ground.receiveShadow = true; this.scene.add(ground);
-    createRoad(this.scene);
-    createHarbor(this.scene);
-    this.traffic = createTraffic(this.scene);
+    this.scene.add(this.environmentRoot);
+    this.buildLocation('kitano', grassTexture);
     this.effects = new WorldEffects(this.scene);
     this.car = new THREE.Group();
     this.modelRoot = createCar();
@@ -152,13 +154,57 @@ export class MeridianGame {
     this.brakeLightMaterial = this.car.userData.taillightMaterial;
     this.updateAtmosphere();
     // Load the real BMW M4 GLB by default; the procedural car is only a fallback.
-    void this.physics.init().then(() => { this.physicsReady = true; }).catch(error => console.error('Rapier physics failed to initialize.', error));
+    void this.physics.init(this.roadCurve, 0.5).then(() => { this.physicsReady = true; this.car.position.copy(this.physics.position); this.car.quaternion.copy(this.physics.quaternion); }).catch(error => console.error('Rapier physics failed to initialize.', error));
     void this.selectCar('/assets/cars/bmw-m4-widebody.glb')
       .then(() => this.onReady())
       .catch(error => {
         console.error('Default BMW M4 model failed to load; using fallback vehicle.', error);
         this.onReady();
       });
+  }
+
+  private buildLocation(id: string, grassTexture?: THREE.Texture) {
+    this.environmentRoot.clear();
+    this.locationId = id;
+    const groundMaterial = id === 'kitano' && grassTexture
+      ? new THREE.MeshStandardMaterial({ color: '#a2a99a', map: grassTexture, roughness: 1 })
+      : new THREE.MeshStandardMaterial({ color: id === 'harbor' ? '#777d7b' : '#686e6d', roughness: .94 });
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(1800, 1800), groundMaterial);
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = id === 'harbor' ? -.205 : -.16;
+    ground.receiveShadow = true;
+    this.environmentRoot.add(ground);
+
+    if (id === 'harbor') {
+      createHarbor(this.environmentRoot as unknown as THREE.Scene);
+      this.roadCurve = createHarborRoad(this.environmentRoot);
+      this.traffic = [];
+    } else {
+      createRoad(this.environmentRoot as unknown as THREE.Scene);
+      this.roadCurve = createRoadCurve();
+      if (id === 'city') {
+        createCity(this.environmentRoot as unknown as THREE.Scene);
+      } else {
+        createForest(this.environmentRoot as unknown as THREE.Scene);
+      }
+      this.traffic = createTraffic(this.environmentRoot as unknown as THREE.Scene);
+    }
+    this.onLocation(id);
+  }
+
+  async setLocation(id: string) {
+    if (!['kitano', 'harbor', 'city'].includes(id) || id === this.locationId) return;
+    this.buildLocation(id);
+    if (id === 'harbor') this.roadCurve = createHarborRoadCurve();
+    else this.roadCurve = createRoadCurve();
+    if (this.physicsReady) {
+      await this.physics.changeRoute(this.roadCurve, id === 'harbor' ? .02 : .5);
+      this.car.position.copy(this.physics.position);
+      this.car.quaternion.copy(this.physics.quaternion);
+    }
+    this.speed = 0;
+    this.camera.position.set(this.car.position.x, this.car.position.y + 3.05, this.car.position.z + 8);
+    this.camera.lookAt(this.car.position.x, this.car.position.y + .38, this.car.position.z - 3.6);
   }
 
   private bindInput() {
