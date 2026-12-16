@@ -55,6 +55,7 @@ export class MeridianGame {
   private modelRoot = new THREE.Group();
   private roadCurve: THREE.Curve<THREE.Vector3> = createRoadCurve();
   private environmentRoot = new THREE.Group();
+  private grassTexture?: THREE.Texture;
   private locationId = 'kitano';
   onReady: () => void = () => {};
   onSpeed: (speed: number) => void = () => {};
@@ -137,6 +138,7 @@ export class MeridianGame {
       grassContext.beginPath(); grassContext.moveTo(x, y); grassContext.lineTo(x - 1 + grassRandom() * 2, y - 2 - grassRandom() * 5); grassContext.stroke();
     }
     const grassTexture = new THREE.CanvasTexture(grassCanvas);
+    this.grassTexture = grassTexture;
     grassTexture.wrapS = grassTexture.wrapT = THREE.RepeatWrapping;
     grassTexture.repeat.set(48, 48);
     grassTexture.colorSpace = THREE.SRGBColorSpace;
@@ -171,7 +173,7 @@ export class MeridianGame {
       const materials = Array.isArray(object.material) ? object.material : [object.material];
       for (const material of materials) {
         for (const value of Object.values(material)) {
-          if (value instanceof THREE.Texture) value.dispose();
+          if (value instanceof THREE.Texture && value !== this.grassTexture) value.dispose();
         }
         material.dispose();
       }
