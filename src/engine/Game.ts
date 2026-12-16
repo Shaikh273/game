@@ -92,14 +92,6 @@ export class MeridianGame {
     const lowFill = new THREE.PointLight(0x9fc4c2, 24, 95, 2);
     lowFill.position.set(-12, 7, -28); this.scene.add(lowFill);
 
-    // Real terrain, satellite imagery and mapped roads replace the synthetic test world.
-    const mapReady = createRealMap(this.scene).then(map => {
-      this.groundHeightAt = map.heightAt;
-      this.car.position.y = this.groundHeightAt(this.car.position.x, this.car.position.z) + 0.16;
-      const slope = (32 / 245) + (5.5 / 91) + (17 / 510);
-      this.car.rotation.y = Math.atan(slope);
-      return map;
-    });
     this.traffic = [];
     this.effects = new WorldEffects(this.scene);
     this.car = createCar();
@@ -108,6 +100,14 @@ export class MeridianGame {
     this.wheelGroups = this.car.userData.wheels ?? [];
     this.frontWheels = this.car.userData.frontWheels ?? [];
     this.brakeLightMaterial = this.car.userData.taillightMaterial;
+    // Real terrain, satellite imagery and mapped roads replace the synthetic test world.
+    const mapReady = createRealMap(this.scene).then(map => {
+      this.groundHeightAt = map.heightAt;
+      this.car.position.y = this.groundHeightAt(this.car.position.x, this.car.position.z) + 0.16;
+      const slope = (32 / 245) + (5.5 / 91) + (17 / 510);
+      this.car.rotation.y = Math.atan(slope);
+      return map;
+    });
     this.updateAtmosphere();
     // Load the real BMW M4 GLB by default; the procedural car is only a fallback.
     void Promise.all([mapReady, this.selectCar('/assets/cars/bmw-m4-widebody.glb')])
@@ -158,10 +158,13 @@ export class MeridianGame {
         }
       }
     });
+    const previousPosition = this.car?.position.clone() ?? new THREE.Vector3(0, 0.02, 0);
+    const previousRotation = this.car?.rotation.y ?? 0;
     if (this.car) this.scene.remove(this.car);
     this.car = new THREE.Group();
     this.car.add(model);
-    this.car.position.set(0, 0.02, 0);
+    this.car.position.copy(previousPosition);
+    this.car.rotation.y = previousRotation;
     this.scene.add(this.car);
     this.wheelGroups = [];
     this.frontWheels = [];
@@ -238,9 +241,12 @@ export class MeridianGame {
       }
 
       const steerInput = (left ? 1 : 0) - (right ? 1 : 0);
-      const targetSteer = steerInput * this.maxSteerAngle;
-      this.steering = THREE.MathUtils.damp(this.steering, targetSteer, 5.8, dt);
       const currentSpeed = this.speed / 3.6;
+      const absoluteSpeed = Math.abs(currentSpeed);
+      const yawRateLimit = Math.min(1.15, 8.5 / Math.max(absoluteSpeed, 1.5));
+      const speedSteerLimit = Math.atan(this.wheelbase * yawRateLimit / Math.max(absoluteSpeed, 1.5));
+      const targetSteer = steerInput * Math.min(this.maxSteerAngle, speedSteerLimit);
+      this.steering = THREE.MathUtils.damp(this.steering, targetSteer, 7.5, dt);
       const grip = roadEdge ? .48 : handbrake ? .38 : 1;
       const steerAngle = this.steering * grip;
       // Bicycle-model yaw rate: steering response naturally reverses when reversing.
@@ -252,7 +258,9 @@ export class MeridianGame {
 
       // Mild lateral tyre slip, damped by grip; no artificial snap-to-centre or position clamp.
       const rightVector = new THREE.Vector3(Math.cos(this.car.rotation.y), 0, -Math.sin(this.car.rotation.y));
-      const lateralAcceleration = -this.lateralVelocity * (roadEdge ? 1.4 : handbrake ? 1.0 : 5.5);
+      const roadOffset = this.car.position.x - roadCenterX(this.car.position.z);
+      const shoulderRecovery = Math.abs(roadOffset) > 5.8 ? -Math.sign(roadOffset) * Math.min(7, (Math.abs(roadOffset) - 5.8) * 2.2) : 0;
+      const lateralAcceleration = -this.lateralVelocity * (roadEdge ? 2.8 : handbrake ? 1.0 : 6.5) + shoulderRecovery;
       this.lateralVelocity += lateralAcceleration * dt;
       this.car.position.addScaledVector(rightVector, this.lateralVelocity * dt);
       if (Math.abs(this.lateralVelocity) > 12) this.lateralVelocity = Math.sign(this.lateralVelocity) * 12;
@@ -286,9 +294,9 @@ export class MeridianGame {
       const previewPosition = this.car.position.clone().add(new THREE.Vector3(4.6, 2.35, 7.8));
       this.camera.position.lerp(previewPosition, 1 - Math.exp(-3.2 * dt));
     } else {
-      const offset = this.cameraMode === 0 ? new THREE.Vector3(0, 3.0, 8.6)
+      const offset = this.cameraMode === 0 ? new THREE.Vector3(0, 2.65, 6.4)
         : this.cameraMode === 1 ? new THREE.Vector3(0, 1.42, -0.05)
-        : new THREE.Vector3(0, 7.2, 13.5);
+        : new THREE.Vector3(0, 6.2, 10.2);
       offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.car.rotation.y);
       const target = this.car.position.clone().add(offset);
       this.camera.position.lerp(target, 1 - Math.exp(-5.2 * dt));
@@ -298,7 +306,7 @@ export class MeridianGame {
     this.camera.updateProjectionMatrix();
     const look = this.car.position.clone().add(new THREE.Vector3(0, 1.0, 0));
     if (!this.driving) look.add(new THREE.Vector3(0, 0.15, -0.8));
-    else if (this.cameraMode !== 1) look.add(new THREE.Vector3(0, 0.15, -4.8).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.car.rotation.y));
+    else if (this.cameraMode !== 1) look.add(new THREE.Vector3(0, 0.15, -5.8).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.car.rotation.y));
     else look.add(new THREE.Vector3(0, 0, -8).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.car.rotation.y));
     this.camera.lookAt(look);
     this.onSpeed(Math.abs(this.speed));
