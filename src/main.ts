@@ -25,7 +25,8 @@ root.innerHTML = `
     <section class="hud" id="hud" hidden>
       <div class="hud-location"><span class="live-dot"></span><div><small>YOU ARE EXPLORING</small><strong>KITANO FOREST ROAD</strong></div></div>
       <div class="hud-top-right"><button id="camera">CAMERA <b>V</b></button><button id="pause">PAUSE <b>ESC</b></button></div>
-      <div class="drive-hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>DRIVE</span><kbd>SPACE</kbd><span>HANDBRAKE</span></div>\n      <div class="touch-controls" aria-label="Touch driving controls"><div class="touch-steer"><button data-key="a" aria-label="Steer left">‹</button><button data-key="d" aria-label="Steer right">›</button></div><div class="touch-pedals"><button data-key=" " class="touch-brake">BRAKE</button><button data-key="w" class="touch-accelerate">ACCELERATE</button></div></div>
+      <div class="drive-hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>DRIVE</span><kbd>SPACE</kbd><span>HANDBRAKE</span></div>
+      <div class="touch-controls" aria-label="Touch driving controls"><div class="touch-steer"><button data-key="a" aria-label="Steer left">‹</button><button data-key="d" aria-label="Steer right">›</button></div><div class="touch-pedals"><button data-key=" " class="touch-brake">BRAKE</button><button data-key="w" class="touch-accelerate">ACCELERATE</button></div></div>
       <div class="speed"><div class="speed-number"><strong id="speed">000</strong><span>KM/H</span></div><div class="gear">D</div></div>
       <div class="pause-overlay" id="pause-overlay" hidden><span>TAKE YOUR TIME</span><h2>Paused.</h2><button id="resume">BACK TO THE ROAD ↗</button></div>
     </section>
@@ -47,7 +48,16 @@ document.querySelector<HTMLSelectElement>('#quality')!.addEventListener('change'
 document.querySelector<HTMLSelectElement>('#atmosphere')!.addEventListener('change', e => game.setAtmosphere((e.target as HTMLSelectElement).value));
 document.querySelector('#camera')!.addEventListener('click', () => game.toggleCamera());
 document.querySelector('#pause')!.addEventListener('click', () => togglePause(true));
-document.querySelector('#resume')!.addEventListener('click', () => togglePause(false));\ndocument.querySelectorAll<HTMLButtonElement>('.touch-controls [data-key]').forEach(button => {\n  const key = button.dataset.key!;\n  const press = (event: PointerEvent) => { event.preventDefault(); button.setPointerCapture(event.pointerId); game.setVirtualKey(key, true); };\n  const release = () => game.setVirtualKey(key, false);\n  button.addEventListener('pointerdown', press);\n  button.addEventListener('pointerup', release);\n  button.addEventListener('pointercancel', release);\n  button.addEventListener('lostpointercapture', release);\n});
+document.querySelector('#resume')!.addEventListener('click', () => togglePause(false));
+document.querySelectorAll<HTMLButtonElement>('.touch-controls [data-key]').forEach(button => {
+  const key = button.dataset.key!;
+  const press = (event: PointerEvent) => { event.preventDefault(); button.setPointerCapture(event.pointerId); game.setVirtualKey(key, true); };
+  const release = () => game.setVirtualKey(key, false);
+  button.addEventListener('pointerdown', press);
+  button.addEventListener('pointerup', release);
+  button.addEventListener('pointercancel', release);
+  button.addEventListener('lostpointercapture', release);
+});
 function togglePause(value: boolean) { game.setPaused(value); pauseOverlay.hidden = !value; }
 window.addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.hidden) return; if (e.key === 'Escape' && !hud.hidden) togglePause(!game.isPaused); });
 game.onSpeed = value => speed.textContent = String(Math.round(value)).padStart(3, '0');
