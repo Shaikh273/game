@@ -28,7 +28,7 @@ root.innerHTML = `
       <div class="hud-top-right"><button id="camera">CAMERA <b>V</b></button><button id="pause">PAUSE <b>ESC</b></button></div>
       <div class="drive-hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>DRIVE</span><kbd>SPACE</kbd><span>HANDBRAKE</span></div>
       <div class="touch-controls" aria-label="Touch driving controls"><div class="touch-steer"><button data-key="a" aria-label="Steer left">‹</button><button data-key="d" aria-label="Steer right">›</button></div><div class="touch-pedals"><button data-key=" " class="touch-brake">BRAKE</button><button data-key="w" class="touch-accelerate">ACCELERATE</button></div></div>
-      <div class="speed"><div class="speed-number"><strong id="speed">000</strong><span>KM/H</span></div><div class="gear">D</div></div>
+      <div class="speed"><div class="speed-number"><strong id="speed">000</strong><span>KM/H</span></div><div class="gear" id="gear">N</div></div>
       <div class="pause-overlay" id="pause-overlay" hidden><span>TAKE YOUR TIME</span><h2>Paused.</h2><button id="resume">BACK TO THE ROAD ↗</button></div>
     </section>
     <div class="loading" id="loading"><div class="loading-logo">M</div><div class="loading-title">MERIDIAN</div><div class="loading-bar"><i></i></div><small>PREPARING THE OPEN ROAD</small></div>
@@ -40,6 +40,7 @@ const menu = document.querySelector<HTMLElement>('#menu')!;
 const hud = document.querySelector<HTMLElement>('#hud')!;
 const pauseOverlay = document.querySelector<HTMLElement>('#pause-overlay')!;
 const speed = document.querySelector<HTMLElement>('#speed')!;
+const gear = document.querySelector<HTMLElement>('#gear')!;
 
 const drive = () => { menu.hidden = true; hud.hidden = false; game.setDriving(true); };
 const carChoice = document.querySelector<HTMLSelectElement>('#car-choice')!;
@@ -85,6 +86,7 @@ document.querySelectorAll<HTMLButtonElement>('.touch-controls [data-key]').forEa
 });
 function togglePause(value: boolean) { game.setPaused(value); pauseOverlay.hidden = !value; }
 window.addEventListener('keydown', e => { if (e.key.toLowerCase() === 'v' && !hud.hidden) game.toggleCamera(); if (e.key === 'Escape' && !menu.hidden) return; if (e.key === 'Escape' && !hud.hidden) togglePause(!game.isPaused); });
-game.onSpeed = value => speed.textContent = String(Math.round(value)).padStart(3, '0');
+game.onSpeed = value => speed.textContent = String(Math.round(Math.abs(value))).padStart(3, '0');
+game.onGear = value => gear.textContent = value;
 game.onReady = () => { document.querySelector<HTMLElement>('#loading')!.classList.add('done'); };
 game.start();
