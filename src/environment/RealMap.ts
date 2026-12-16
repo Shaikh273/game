@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { createForest } from './Forest';
+import { createCity } from './City';
 
 const CENTER = { lat: 35.218, lon: 139.039 }; // Hakone Pass, Japan
 const ZOOM = 16;
@@ -25,7 +27,9 @@ async function loadTile(url: string): Promise<HTMLImageElement> {
     const image = new Image();
     image.crossOrigin = 'anonymous';
     image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error('Map tile failed: ' + url));
+    const timeout = window.setTimeout(() => reject(new Error('Map tile timed out: ' + url)), 9000);
+    image.onload = () => { window.clearTimeout(timeout); resolve(image); };
+    image.onerror = () => { window.clearTimeout(timeout); reject(new Error('Map tile failed: ' + url)); };
     image.src = url;
   });
 }
@@ -72,10 +76,31 @@ export async function createRealMap(scene: THREE.Scene) {
     imagery = imageryResult.value;
   } else {
     console.warn('Esri imagery unavailable; using real OpenStreetMap raster tiles.', imageryResult.reason);
-    imagery = await tileMosaic(
-      (x, y, z) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`,
-      origin.x, origin.y
-    );
+    try {
+      imagery = await tileMosaic(
+        (x, y, z) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`,
+        origin.x, origin.y
+      );
+    } catch (fallbackError) {
+      console.warn('Raster map services unavailable; using locally generated terrain texture.', fallbackError);
+      const fallbackCanvas = document.createElement('canvas');
+      fallbackCanvas.width = fallbackCanvas.height = GRID * TILE_SIZE;
+      const fallbackContext = fallbackCanvas.getContext('2d')!;
+      const gradient = fallbackContext.createLinearGradient(0, 0, fallbackCanvas.width, fallbackCanvas.height);
+      gradient.addColorStop(0, '#52624a'); gradient.addColorStop(.48, '#788064'); gradient.addColorStop(1, '#394b3d');
+      fallbackContext.fillStyle = gradient; fallbackContext.fillRect(0, 0, fallbackCanvas.width, fallbackCanvas.height);
+      let seed = 31871;
+      for (let i = 0; i < 42000; i++) {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        const x = seed / 4294967296 * fallbackCanvas.width;
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        const y = seed / 4294967296 * fallbackCanvas.height;
+        const shade = 35 + (seed % 55);
+        fallbackContext.fillStyle = `rgba(${shade},${shade + 8},${shade - 8},.12)`;
+        fallbackContext.beginPath(); fallbackContext.arc(x, y, 2 + seed % 18, 0, Math.PI * 2); fallbackContext.fill();
+      }
+      imagery = { canvas: fallbackCanvas, ctx: fallbackContext };
+    }
   }
   let elevationPixels: Uint8ClampedArray;
   if (elevationResult.status === 'fulfilled') {
@@ -141,7 +166,7 @@ export async function createRealMap(scene: THREE.Scene) {
   const endpoint = 'https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(query);
   let osm: { elements: Array<{type:string; tags?:Record<string,string>; geometry?:Array<{lat:number;lon:number}>}> } = { elements: [] };
   try {
-    const response = await fetch(endpoint);
+    const response = await fetch(endpoint, { signal: AbortSignal.timeout(12000) });
     if (!response.ok) throw new Error('OpenStreetMap road data unavailable (' + response.status + ')');
     osm = await response.json();
   } catch (error) {
@@ -188,12 +213,95 @@ export async function createRealMap(scene: THREE.Scene) {
     const mesh = new THREE.Mesh(geo, mat); mesh.receiveShadow = true; world.add(mesh); roadMeshes.push(mesh);
   }
 
+  // Never ship an empty driving surface: if OSM is unavailable or returns no roads,
+  // construct a continuous terrain-conforming mountain road locally.
+  if (roadMeshes.length === 0) {
+    console.warn('No mapped road geometry returned; generating a local mountain-road fallback.');
+    const roadPositions: number[] = [], roadUvs: number[] = [], roadIndices: number[] = [];
+    const centerline: THREE.Vector3[] = [];
+    const roadHalfWidth = 6.8;
+    const mapWorldPerPixel = worldSize / extent;
+    for (let i = 0; i <= 440; i++) {
+      const z = -880 + i * 4;
+      const x = Math.sin(z / 245) * 22 + Math.sin(z / 91) * 4.5;
+      const px = centerPx.x + x / mapWorldPerPixel;
+      const py = centerPx.y + z / mapWorldPerPixel;
+      const y = heightAt(elevationPixels, px, py) - baseHeight + .34;
+      const prevX = Math.sin((z - 2) / 245) * 22 + Math.sin((z - 2) / 91) * 4.5;
+      const nextX = Math.sin((z + 2) / 245) * 22 + Math.sin((z + 2) / 91) * 4.5;
+      const dx = nextX - prevX, dz = 4;
+      const length = Math.hypot(dx, dz) || 1;
+      const nx = dz / length, nz = -dx / length;
+      roadPositions.push(x + nx * roadHalfWidth, y, z + nz * roadHalfWidth);
+      roadPositions.push(x - nx * roadHalfWidth, y, z - nz * roadHalfWidth);
+      roadUvs.push(0, i / 18, 1, i / 18);
+      centerline.push(new THREE.Vector3(x, y, z));
+      if (i < 440) {
+        const a = i * 2, b = a + 2;
+        roadIndices.push(a, b, a + 1, b, b + 1, a + 1);
+      }
+    }
+    const roadGeometry = new THREE.BufferGeometry();
+    roadGeometry.setAttribute('position', new THREE.Float32BufferAttribute(roadPositions, 3));
+    roadGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(roadUvs, 2));
+    roadGeometry.setIndex(roadIndices); roadGeometry.computeVertexNormals();
+    const asphalt = new THREE.Mesh(roadGeometry, new THREE.MeshStandardMaterial({
+      color: '#303638', roughness: .94, metalness: .015, side: THREE.DoubleSide
+    }));
+    asphalt.receiveShadow = true; asphalt.renderOrder = 2; world.add(asphalt); roadMeshes.push(asphalt);
+
+    // Solid edge lines and broken centre markings follow the same curved road spline.
+    const edgeMaterial = new THREE.MeshStandardMaterial({ color: '#ded9c8', roughness: .78 });
+    const centerMaterial = new THREE.MeshStandardMaterial({ color: '#e6dcb8', roughness: .8 });
+    const edgeLines: THREE.Vector3[][] = [[], []];
+    for (let i = 0; i < centerline.length; i++) {
+      const p = centerline[i], before = centerline[Math.max(0, i - 1)], after = centerline[Math.min(centerline.length - 1, i + 1)];
+      const tangent = new THREE.Vector2(after.x - before.x, after.z - before.z).normalize();
+      const nx = tangent.y, nz = -tangent.x;
+      edgeLines[0].push(new THREE.Vector3(p.x + nx * 6.35, p.y + .045, p.z + nz * 6.35));
+      edgeLines[1].push(new THREE.Vector3(p.x - nx * 6.35, p.y + .045, p.z - nz * 6.35));
+    }
+    for (const points of edgeLines) {
+      const line = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 880, .055, 5, false), edgeMaterial);
+      world.add(line);
+    }
+    for (let i = 12; i < centerline.length - 12; i += 20) {
+      const points = centerline.slice(i, i + 9).map(p => new THREE.Vector3(p.x, p.y + .05, p.z));
+      world.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 16, .045, 5, false), centerMaterial));
+    }
+
+    // Mountain-pass guardrails with regularly spaced steel posts.
+    const railMaterial = new THREE.MeshStandardMaterial({ color: '#8d9997', metalness: .68, roughness: .34 });
+    const postMaterial = new THREE.MeshStandardMaterial({ color: '#505b59', metalness: .5, roughness: .5 });
+    for (const side of [-1, 1]) {
+      const railPoints: THREE.Vector3[] = [];
+      for (let i = 0; i < centerline.length; i += 2) {
+        const p = centerline[i], before = centerline[Math.max(0, i - 1)], after = centerline[Math.min(centerline.length - 1, i + 1)];
+        const tangent = new THREE.Vector2(after.x - before.x, after.z - before.z).normalize();
+        const nx = tangent.y, nz = -tangent.x;
+        railPoints.push(new THREE.Vector3(p.x + nx * side * 7.45, p.y + 1.05, p.z + nz * side * 7.45));
+      }
+      world.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(railPoints), 880, .075, 7, false), railMaterial));
+      for (let i = 0; i < centerline.length; i += 12) {
+        const p = centerline[i], before = centerline[Math.max(0, i - 1)], after = centerline[Math.min(centerline.length - 1, i + 1)];
+        const tangent = new THREE.Vector2(after.x - before.x, after.z - before.z).normalize();
+        const nx = tangent.y, nz = -tangent.x;
+        const px = p.x + nx * side * 7.45, pz = p.z + nz * side * 7.45;
+        const post = new THREE.Mesh(new THREE.BoxGeometry(.085, .92, .085), postMaterial);
+        post.position.set(px, p.y + .46, pz); post.castShadow = true; world.add(post);
+      }
+    }
+  }
+
   // Rotate the real map so the nearest mapped road segment runs along the driving axis.
   const angle = Math.atan2(-roadHeading.x, roadHeading.y);
   world.rotation.y = angle;
   const shifted = closestPoint.applyAxisAngle(new THREE.Vector3(0, 1, 0), angle);
   world.position.set(-shifted.x, -closestElevation, -shifted.z);
   scene.add(world);
+  // Add dense roadside vegetation and rural structures after map alignment, so they follow the road axis.
+  createForest(scene);
+  createCity(scene);
 
   const attribution = document.createElement('div');
   attribution.textContent = 'Imagery © Esri · Elevation © AWS Terrain Tiles · Map data © OpenStreetMap contributors';
