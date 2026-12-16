@@ -22,6 +22,7 @@ export class VehiclePhysics {
   private readonly wheelbase = 2.82;
   private readonly maxSteer = THREE.MathUtils.degToRad(30);
   private speedKmh = 0;
+  private currentSteerAngle = 0;
   private gear = 'N';
   private accumulator = 0;
 
@@ -134,6 +135,7 @@ export class VehiclePhysics {
 
     // Speed-sensitive front axle steering and yaw moment; no position snapping.
     const steerAngle = input.steer * this.maxSteer * (1 - THREE.MathUtils.clamp(Math.abs(longitudinal) / 52, 0, 0.72));
+    this.currentSteerAngle = steerAngle;
     const desiredYawRate = Math.abs(longitudinal) < 0.25 ? 0 : longitudinal / this.wheelbase * Math.tan(steerAngle);
     const yawRate = this.chassis.angvel().y;
     const yawTorque = THREE.MathUtils.clamp((desiredYawRate - yawRate) * 5200, -8500, 8500);
@@ -191,6 +193,7 @@ export class VehiclePhysics {
   }
 
   get speed() { return this.speedKmh; }
+  get steerAngle() { return this.currentSteerAngle; }
   get currentGear() { return this.gear; }
   get wheelTravel() { return this.wheels.map(w => w.compression); }
   get ready() { return this.initialized; }
