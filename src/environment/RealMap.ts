@@ -3,7 +3,7 @@ import * as THREE from 'three';
 const CENTER = { lat: 35.218, lon: 139.039 };
 const ZOOM = 16;
 const TILE = 256;
-const GRID = 3;
+const GRID = 5;
 const SEGMENTS = 220;
 
 function tileXY(lat: number, lon: number) {
@@ -101,7 +101,7 @@ function addForest(scene: THREE.Scene, road: THREE.CatmullRomCurve3, heightAt: (
   const tree = makePine();
   const treeGeo: THREE.BufferGeometry[] = [];
   const treeMats: THREE.Material[] = [];
-  tree.traverse(o => { if (o instanceof THREE.Mesh) { treeGeo.push(o.geometry); if (Array.isArray(o.material)) treeMats.push(...o.material); else treeMats.push(o.material); } });
+  tree.updateMatrixWorld(true);\n  tree.traverse(o => { if (o instanceof THREE.Mesh) { const baked = o.geometry.clone(); baked.applyMatrix4(o.matrixWorld); treeGeo.push(baked); if (Array.isArray(o.material)) treeMats.push(...o.material); else treeMats.push(o.material); } });
   const dummy = new THREE.Object3D();
   const count = 1450;
   const trunk = new THREE.InstancedMesh(treeGeo[0], treeMats[0], count);
@@ -140,7 +140,7 @@ function addForest(scene: THREE.Scene, road: THREE.CatmullRomCurve3, heightAt: (
 /** Real elevation-backed Hakone terrain with a continuous, drivable mountain-pass road. */
 export async function createRealMap(scene: THREE.Scene) {
   const centerTile = tileXY(CENTER.lat, CENTER.lon);
-  const originX = Math.floor(centerTile.x) - 1, originY = Math.floor(centerTile.y) - 1;
+  const originX = Math.floor(centerTile.x) - 2, originY = Math.floor(centerTile.y) - 2;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = GRID * TILE;
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
