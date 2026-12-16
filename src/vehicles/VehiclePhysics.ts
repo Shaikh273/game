@@ -18,8 +18,8 @@ export class VehiclePhysics {
   private readonly wheelRadius = 0.43;
   private readonly suspensionRest = 0.34;
   private readonly suspensionTravel = 0.22;
-  private readonly springRate = 36000;
-  private readonly damperRate = 4200;
+  private readonly springRate = 22000;
+  private readonly damperRate = 2500;
   private readonly wheelbase = 2.82;
   private readonly maxSteer = THREE.MathUtils.degToRad(30);
   private speedKmh = 0;
@@ -180,10 +180,17 @@ export class VehiclePhysics {
         const distance = hit.timeOfImpact;
         const compression = THREE.MathUtils.clamp(this.wheelRadius + this.suspensionRest - distance, 0, this.suspensionTravel);
         wheel.compression = compression;
-        const compressionVelocity = (compression - wheel.previousCompression) / Math.max(dt, 1 / 240);
+        // Clamp damper velocity to prevent the first contact frame from producing an
+        // enormous impulse (the previous uninitialized compression was interpreted as
+        // a full-speed suspension impact and launched the chassis into the air).
+        const compressionVelocity = THREE.MathUtils.clamp(
+          (compression - wheel.previousCompression) / Math.max(dt, 1 / 240),
+          -1.2,
+          1.2
+        );
         const springForce = Math.max(0, compression * this.springRate + compressionVelocity * this.damperRate);
         const contactNormal = new THREE.Vector3(hit.normal.x, hit.normal.y, hit.normal.z);
-        const force = contactNormal.multiplyScalar(Math.min(springForce, 18000));
+        const force = contactNormal.multiplyScalar(Math.min(springForce, 8500));
         const point = wheelWorld.clone().add(rayDirection.clone().multiplyScalar(distance));
         this.chassis.addForceAtPoint({ x: force.x, y: force.y, z: force.z }, { x: point.x, y: point.y, z: point.z }, true);
       } else {
