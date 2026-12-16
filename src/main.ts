@@ -11,6 +11,7 @@ root.innerHTML = `
       <div class="menu-kicker"><span class="line"></span> THE LONG WAY HOME</div>
       <h1>Find your<br><em>own road.</em></h1>
       <p class="intro">A quiet stretch of road. A machine built to move.<br>Nothing between you and the horizon.</p>
+      <div class="garage-panel"><div class="garage-label">CHOOSE YOUR MACHINE</div><div class="garage-controls"><select id="car-choice" aria-label="Choose a car"><option value="custom">Upload any car model (.glb / .gltf)</option><option value="/assets/cars/bmw-m8-widebody.glb">BMW M8 Competition Widebody</option><option value="/assets/cars/bmw-m8-competition.glb">BMW M8 Competition</option></select><label class="garage-upload" for="car-file">＋ ADD CAR</label><input id="car-file" type="file" accept=".glb,.gltf" hidden></div><small id="car-status">Select a model file or add licensed vehicle assets to the cars folder.</small></div>
       <div class="menu-actions">
         <button class="start-button" id="drive"><span>ENTER THE WORLD</span><b>↗</b></button>
         <button class="text-button" id="settings">SETTINGS <span>＋</span></button>
@@ -41,6 +42,30 @@ const pauseOverlay = document.querySelector<HTMLElement>('#pause-overlay')!;
 const speed = document.querySelector<HTMLElement>('#speed')!;
 
 const drive = () => { menu.hidden = true; hud.hidden = false; game.setDriving(true); };
+const carChoice = document.querySelector<HTMLSelectElement>('#car-choice')!;
+const carFile = document.querySelector<HTMLInputElement>('#car-file')!;
+const carStatus = document.querySelector<HTMLElement>('#car-status')!;
+carChoice.addEventListener('change', async () => {
+  const url = carChoice.value;
+  if (url === 'custom') { carFile.click(); return; }
+  carStatus.textContent = 'Loading selected vehicle…';
+  try { await game.selectCar(url); carStatus.textContent = 'Vehicle loaded and ready.'; }
+  catch { carStatus.textContent = 'Model file not installed yet. Add the licensed GLB to public/assets/cars/.'; }
+});
+carFile.addEventListener('change', async () => {
+  const file = carFile.files?.[0];
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  carStatus.textContent = 'Loading ' + file.name + '…';
+  try {
+    await game.selectCar(url);
+    carStatus.textContent = file.name + ' loaded.';
+    carChoice.value = 'custom';
+  } catch {
+    URL.revokeObjectURL(url);
+    carStatus.textContent = 'Could not load this model. Use a self-contained GLB file.';
+  }
+});
 document.querySelector('#drive')!.addEventListener('click', drive);
 document.querySelector('#settings')!.addEventListener('click', () => document.querySelector<HTMLElement>('#settings-panel')!.hidden = false);
 document.querySelector('#close-settings')!.addEventListener('click', () => document.querySelector<HTMLElement>('#settings-panel')!.hidden = true);
