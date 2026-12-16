@@ -27,7 +27,7 @@ async function loadTile(url: string): Promise<HTMLImageElement> {
     const image = new Image();
     image.crossOrigin = 'anonymous';
     image.onload = () => resolve(image);
-    const timeout = window.setTimeout(() => reject(new Error('Map tile timed out: ' + url)), 9000);
+    const timeout = window.setTimeout(() => reject(new Error('Map tile timed out: ' + url)), 5000);
     image.onload = () => { window.clearTimeout(timeout); resolve(image); };
     image.onerror = () => { window.clearTimeout(timeout); reject(new Error('Map tile failed: ' + url)); };
     image.src = url;
