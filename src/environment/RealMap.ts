@@ -101,7 +101,8 @@ function addForest(scene: THREE.Scene, road: THREE.CatmullRomCurve3, heightAt: (
   const tree = makePine();
   const treeGeo: THREE.BufferGeometry[] = [];
   const treeMats: THREE.Material[] = [];
-  tree.updateMatrixWorld(true);\n  tree.traverse(o => { if (o instanceof THREE.Mesh) { const baked = o.geometry.clone(); baked.applyMatrix4(o.matrixWorld); treeGeo.push(baked); if (Array.isArray(o.material)) treeMats.push(...o.material); else treeMats.push(o.material); } });
+  tree.updateMatrixWorld(true);
+  tree.traverse(o => { if (o instanceof THREE.Mesh) { const baked = o.geometry.clone(); baked.applyMatrix4(o.matrixWorld); treeGeo.push(baked); if (Array.isArray(o.material)) treeMats.push(...o.material); else treeMats.push(o.material); } });
   const dummy = new THREE.Object3D();
   const count = 1450;
   const trunk = new THREE.InstancedMesh(treeGeo[0], treeMats[0], count);
@@ -334,5 +335,5 @@ export async function createRealMap(scene: THREE.Scene) {
   attribution.textContent = elevation ? 'Terrain elevation © AWS Terrain Tiles · Hakone, Kanagawa, Japan' : 'Procedural mountain fallback · Hakone, Kanagawa, Japan';
   attribution.style.cssText = 'position:fixed;right:10px;bottom:8px;z-index:20;padding:5px 8px;background:#061116b8;color:#d8e4df;font:10px Manrope,Arial,sans-serif;letter-spacing:.02em;pointer-events:none';
   document.body.appendChild(attribution);
-  return { terrain, road: asphalt, baseHeight, center: CENTER, attribution };
+  return { terrain, road: asphalt, baseHeight, center: CENTER, attribution, heightAt };
 }
