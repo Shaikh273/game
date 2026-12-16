@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 
 const metal = (color: string, roughness = 0.58) => new THREE.MeshStandardMaterial({ color, metalness: 0.58, roughness });
-const concrete = new THREE.MeshStandardMaterial({ color: '#777d7b', roughness: 0.94 });
 const paint = new THREE.MeshStandardMaterial({ color: '#d8c9a1', roughness: 0.82 });
 const containerPalette = ['#a64e36', '#345b68', '#64735e', '#b47b43', '#46515c', '#7d443c'];
 
@@ -86,6 +85,7 @@ function darken(material: THREE.MeshStandardMaterial, factor: number) {
 }
 
 export function createHarbor(scene: THREE.Scene) {
+  const concrete = new THREE.MeshStandardMaterial({ color: '#777d7b', roughness: 0.94 });
   // A broad wet concrete terminal apron surrounds the existing drivable route.
   const apron = new THREE.Mesh(new THREE.PlaneGeometry(1100, 1100), concrete);
   apron.rotation.x = -Math.PI / 2;
