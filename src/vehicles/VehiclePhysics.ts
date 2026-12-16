@@ -27,7 +27,7 @@ export class VehiclePhysics {
   private gear = 'N';
   private accumulator = 0;
 
-  async init() {
+  async init(roadCurve: THREE.Curve<THREE.Vector3> = createRoadCurve(), spawnT = 0.5) {
     if (this.initialized) return;
     await RAPIER.init();
     this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
@@ -36,8 +36,7 @@ export class VehiclePhysics {
     this.world.integrationParameters.numInternalPgsIterations = 2;
 
     const road = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
-    const roadCurve = createRoadCurve();
-    const roadSegments = 180;
+    const roadSegments = 220;
     for (let i = 0; i < roadSegments; i++) {
       const t0 = i / roadSegments, t1 = (i + 1) / roadSegments;
       const a = roadCurve.getPointAt(t0), b = roadCurve.getPointAt(t1);
@@ -72,8 +71,12 @@ export class VehiclePhysics {
       shoulder
     );
 
+    const spawn = roadCurve.getPointAt(spawnT);
+    const spawnTangent = roadCurve.getTangentAt(spawnT).normalize();
+    const spawnYaw = Math.atan2(spawnTangent.x, spawnTangent.z);
     const bodyDesc = RAPIER.RigidBodyDesc.dynamic()
-      .setTranslation(roadCurve.getPointAt(0.5).x, 0.34, roadCurve.getPointAt(0.5).z)
+      .setTranslation(spawn.x, 0.34, spawn.z)
+      .setRotation({ x: 0, y: Math.sin(spawnYaw / 2), z: 0, w: Math.cos(spawnYaw / 2) })
       .setCanSleep(false)
       // This prototype road is flat. Keep the chassis upright and at a fixed ride
       // height; only yaw rotation is allowed until proper wheel constraints exist.
@@ -102,6 +105,16 @@ export class VehiclePhysics {
       }
     }
     this.initialized = true;
+  }
+
+  async changeRoute(roadCurve: THREE.Curve<THREE.Vector3>, spawnT = 0.02) {
+    if (this.initialized) this.world.free();
+    this.initialized = false;
+    this.wheels = [];
+    this.accumulator = 0;
+    this.speedKmh = 0;
+    this.gear = 'N';
+    await this.init(roadCurve, spawnT);
   }
 
   step(dt: number, input: VehicleInput) {
