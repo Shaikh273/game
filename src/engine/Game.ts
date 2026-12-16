@@ -31,8 +31,8 @@ export class MeridianGame {
   private atmosphere = 'dusk';
   private paused = false;
   private animation = 0;
-  private wheelGroups: THREE.Group[] = [];
-  private frontWheels: THREE.Group[] = [];
+  private wheelGroups: THREE.Object3D[] = [];
+  private frontWheels: THREE.Object3D[] = [];
   private brakeLightMaterial?: THREE.MeshStandardMaterial;
   private audio = new DrivingAudio();
   private traffic: THREE.Group[] = [];
@@ -179,7 +179,14 @@ export class MeridianGame {
     const scale = targetLength / Math.max(size.x, size.z);
     model.scale.setScalar(scale);
     model.position.set(-center.x * scale, -bounds.min.y * scale - 0.78, -center.z * scale);
+    const detectedWheels: THREE.Object3D[] = [];
+    const detectedFrontWheels: THREE.Object3D[] = [];
     model.traverse(object => {
+      const objectName = object.name.toLowerCase();
+      if (/(wheel|tire|tyre)/.test(objectName) && !/(hub|brake|disc|caliper)/.test(objectName)) {
+        detectedWheels.push(object);
+        if (/(front|_fl|_fr|wheel_f)/.test(objectName)) detectedFrontWheels.push(object);
+      }
       if (object instanceof THREE.Mesh) {
         object.castShadow = true;
         object.receiveShadow = true;
@@ -196,8 +203,8 @@ export class MeridianGame {
     this.modelRoot = new THREE.Group();
     this.modelRoot.add(model);
     this.car.add(this.modelRoot);
-    this.wheelGroups = [];
-    this.frontWheels = [];
+    this.wheelGroups = detectedWheels;
+    this.frontWheels = detectedFrontWheels;
     this.brakeLightMaterial = undefined;
     this.loadedCarUrl = url;
   }
@@ -258,6 +265,8 @@ export class MeridianGame {
       this.car.quaternion.copy(this.physics.quaternion);
     }
 
+    for (const wheel of this.wheelGroups) wheel.rotation.x -= (this.speed / 3.6) * dt / .43;
+    for (const wheel of this.frontWheels) wheel.rotation.y = this.physics.steerAngle;
     this.effects.update(dt, this.car.position, Math.abs(this.speed));
     this.audio.update(Math.abs(this.speed), throttle, boosting, this.paused);
     for (const vehicle of this.traffic) {
