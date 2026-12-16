@@ -79,14 +79,24 @@ export function createRoad(scene: THREE.Scene) {
 
   const shoulderMaterial=new THREE.MeshStandardMaterial({color:'#454b40',roughness:1});
   for(const side of [-1,1]){
-    const shoulderPoints:THREE.Vector3[]=[];
-    for(let i=0;i<=segments;i+=4){
+    const shoulderPositions:number[]=[];
+    const shoulderUvs:number[]=[];
+    const shoulderIndices:number[]=[];
+    for(let i=0;i<=segments;i++){
       const t=i/segments,p=curve.getPointAt(t),tan=curve.getTangentAt(t).normalize();
       const normal=new THREE.Vector3(tan.z,0,-tan.x).normalize();
-      const point=p.addScaledVector(normal,side*8.9);point.y=-.075;shoulderPoints.push(point);
+      const inner=p.clone().addScaledVector(normal,side*7.25);
+      const outer=p.clone().addScaledVector(normal,side*10.1);
+      inner.y=outer.y=-.075;
+      shoulderPositions.push(inner.x,inner.y,inner.z,outer.x,outer.y,outer.z);
+      shoulderUvs.push(0,t*42,1,t*42);
+      if(i<segments){const a=i*2,b=a+1,c=a+2,d=a+3;shoulderIndices.push(a,b,c,b,d,c);}
     }
-    const shoulderCurve=new THREE.CatmullRomCurve3(shoulderPoints);
-    const shoulderMesh=new THREE.Mesh(new THREE.TubeGeometry(shoulderCurve,segments/4,.95,5,false),shoulderMaterial);
+    const shoulderGeometry=new THREE.BufferGeometry();
+    shoulderGeometry.setAttribute('position',new THREE.Float32BufferAttribute(shoulderPositions,3));
+    shoulderGeometry.setAttribute('uv',new THREE.Float32BufferAttribute(shoulderUvs,2));
+    shoulderGeometry.setIndex(shoulderIndices);shoulderGeometry.computeVertexNormals();
+    const shoulderMesh=new THREE.Mesh(shoulderGeometry,shoulderMaterial);
     shoulderMesh.receiveShadow=true;scene.add(shoulderMesh);
   }
 
