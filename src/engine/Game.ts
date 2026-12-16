@@ -54,6 +54,9 @@ export class MeridianGame {
     this.bindInput();
     this.resize();
     window.addEventListener('resize', this.resize);
+    // Reveal the initialized procedural world even if the optional 25 MB vehicle GLB is slow or stalled.
+    // The procedural car is already in the scene and the GLB will replace it when loading completes.
+    window.setTimeout(() => this.onReady(), 1200);
   }
 
   private buildWorld() {
