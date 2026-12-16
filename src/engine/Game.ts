@@ -82,7 +82,7 @@ export class MeridianGame {
     this.traffic = [];
     this.effects = new WorldEffects(this.scene);
     this.car = createCar();
-    this.car.position.set(0, 0.18, 0);
+    this.car.position.set(0, 0.12, 0);
     this.scene.add(this.car);
     this.wheelGroups = this.car.userData.wheels ?? [];
     this.frontWheels = this.car.userData.frontWheels ?? [];
@@ -217,7 +217,7 @@ export class MeridianGame {
       this.car.position.x = THREE.MathUtils.clamp(this.car.position.x, -8.8, 8.8);
       if (offRoad) this.speed = Math.max(0, this.speed - 18 * dt);
     }
-    this.car.position.y = 0.02 + Math.sin(performance.now() * 0.004) * (this.speed > 1 ? 0.009 : 0.002);
+    this.car.position.y = 0.12 + Math.sin(performance.now() * 0.004) * (this.speed > 1 ? 0.009 : 0.002);
     this.effects.update(dt,this.car.position,this.speed);
     this.audio.update(this.speed,throttle,boosting,this.paused);
     for (const vehicle of this.traffic) {
@@ -231,7 +231,7 @@ export class MeridianGame {
     if (this.brakeLightMaterial) this.brakeLightMaterial.emissiveIntensity = brake || handbrake ? 5.2 : 2.4;
     if (!this.driving) {
       // Garage/showroom framing is deliberately wider than the driving chase camera.
-      const previewPosition = this.car.position.clone().add(new THREE.Vector3(5.2, 2.8, 9.2));
+      const previewPosition = this.car.position.clone().add(new THREE.Vector3(4.6, 2.35, 7.8));
       this.camera.position.lerp(previewPosition, 1 - Math.exp(-3.2 * dt));
     } else {
       const offset = this.cameraMode === 0 ? new THREE.Vector3(0, 3.0, 8.6)
