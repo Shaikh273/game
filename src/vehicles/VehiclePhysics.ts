@@ -131,7 +131,7 @@ export class VehiclePhysics {
     const rayDirection = up.clone().negate();
     for (const wheel of this.wheels) {
       const wheelWorld = wheel.offset.clone().applyQuaternion(q).add(originBase);
-      const origin = wheelWorld.clone().add(up.clone().multiplyScalar(0.20));
+      const origin = wheelWorld.clone().add(up.clone().multiplyScalar(0.02));
       const ray = new RAPIER.Ray(origin, rayDirection);
       const hit = this.world.castRayAndGetNormal(ray, this.wheelRadius + this.suspensionRest + this.suspensionTravel, true, undefined, undefined, undefined, this.chassis);
       wheel.previousCompression = wheel.compression;
