@@ -90,9 +90,9 @@ export function createCity(scene: THREE.Scene) {
   const signPosts=new THREE.InstancedMesh(new THREE.BoxGeometry(.12,2.4,.12),poleMat,54);
   const signs=new THREE.InstancedMesh(new THREE.BoxGeometry(1.8,1.05,.12),new THREE.MeshStandardMaterial({color:'#234b48',roughness:.65}),54);
   for(let i=0;i<54;i++) {
-    const side=i%2?-1:1,z=-530+i*20;
-    dummy.position.set(side*11,1.2,z); dummy.updateMatrix(); signPosts.setMatrixAt(i,dummy.matrix);
-    dummy.position.set(side*11,2.55,z); dummy.updateMatrix(); signs.setMatrixAt(i,dummy.matrix);
+    const side=i%2?-1:1,point=roadsidePosition(.035+Math.floor(i/2)/28*.92,side,12.2);
+    dummy.position.set(point.x,1.2,point.z);dummy.rotation.y=Math.atan2(road.getTangentAt(.035+Math.floor(i/2)/28*.92).x,road.getTangentAt(.035+Math.floor(i/2)/28*.92).z);dummy.updateMatrix();signPosts.setMatrixAt(i,dummy.matrix);
+    dummy.position.set(point.x,2.55,point.z);dummy.rotation.y=Math.atan2(road.getTangentAt(.035+Math.floor(i/2)/28*.92).x,road.getTangentAt(.035+Math.floor(i/2)/28*.92).z);dummy.updateMatrix();signs.setMatrixAt(i,dummy.matrix);
   }
   scene.add(signPosts,signs);
 }
