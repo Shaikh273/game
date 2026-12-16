@@ -54,7 +54,6 @@ export class MeridianGame {
     this.bindInput();
     this.resize();
     window.addEventListener('resize', this.resize);
-    window.setTimeout(() => this.onReady(), 1100);
   }
 
   private buildWorld() {
@@ -89,6 +88,13 @@ export class MeridianGame {
     this.frontWheels = this.car.userData.frontWheels ?? [];
     this.brakeLightMaterial = this.car.userData.taillightMaterial;
     this.updateAtmosphere();
+    // Load the real BMW M4 GLB by default; the procedural car is only a fallback.
+    void this.selectCar('/assets/cars/bmw-m4-widebody.glb')
+      .then(() => this.onReady())
+      .catch(error => {
+        console.error('Default BMW M4 model failed to load; using fallback vehicle.', error);
+        this.onReady();
+      });
   }
 
   private bindInput() {
