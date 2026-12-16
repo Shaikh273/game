@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
+import { createRoadCurve } from '../environment/Road';
 
 export type VehicleInput = {
   throttle: boolean;
@@ -32,10 +33,23 @@ export class VehiclePhysics {
     this.world.integrationParameters.numInternalPgsIterations = 2;
 
     const road = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
-    this.world.createCollider(
-      RAPIER.ColliderDesc.cuboid(7.4, 0.12, 610).setTranslation(0, -0.12, 0).setFriction(1.05),
-      road
-    );
+    const roadCurve = createRoadCurve();
+    const roadSegments = 180;
+    for (let i = 0; i < roadSegments; i++) {
+      const t0 = i / roadSegments, t1 = (i + 1) / roadSegments;
+      const a = roadCurve.getPointAt(t0), b = roadCurve.getPointAt(t1);
+      const center = a.clone().lerp(b, .5);
+      const tangent = b.clone().sub(a).normalize();
+      const length = a.distanceTo(b);
+      const yaw = Math.atan2(tangent.x, tangent.z);
+      this.world.createCollider(
+        RAPIER.ColliderDesc.cuboid(7.35, .12, length * .54)
+          .setTranslation(center.x, -.155, center.z)
+          .setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) })
+          .setFriction(1.05),
+        road
+      );
+    }
     const shoulder = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
     this.world.createCollider(
       RAPIER.ColliderDesc.cuboid(900, 0.12, 900).setTranslation(0, -0.28, 0).setFriction(0.95),
@@ -43,7 +57,7 @@ export class VehiclePhysics {
     );
 
     const bodyDesc = RAPIER.RigidBodyDesc.dynamic()
-      .setTranslation(0, 0.94, 5.2)
+      .setTranslation(roadCurve.getPointAt(0.5).x, 0.76, roadCurve.getPointAt(0.5).z)
       .setCanSleep(false)
       .setLinearDamping(0.035)
       .setAngularDamping(1.45)
@@ -138,7 +152,7 @@ export class VehiclePhysics {
       this.chassis.addForce({ x: rearLock.x, y: rearLock.y, z: rearLock.z }, true);
     }
 
-    this.world.timestep = Math.min(dt, 1 / 60);
+    this.world.timestep = Math.min(Math.max(dt, 1 / 240), 1 / 30);
     this.world.step();
     const after = this.chassis.linvel();
     const afterQ = this.chassis.rotation();
