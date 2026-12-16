@@ -41,6 +41,7 @@ export class MeridianGame {
   private modelRoot = new THREE.Group();
   onReady: () => void = () => {};
   onSpeed: (speed: number) => void = () => {};
+  onGear: (gear: string) => void = () => {};
 
   constructor(private canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -52,8 +53,9 @@ export class MeridianGame {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.6));
     this.scene.background = new THREE.Color('#6b8589');
     this.scene.fog = new THREE.FogExp2('#718589', 0.0018);
-    this.camera.position.set(7, 4.3, 10);
-    this.camera.lookAt(0, 1, 0);
+    this.camera.fov = 48;
+    this.camera.position.set(4.5, 3.1, 10.5);
+    this.camera.lookAt(0, 0.9, 5.2);
     this.buildWorld();
     this.bindInput();
     this.resize();
@@ -237,6 +239,7 @@ export class MeridianGame {
     lookOffset.applyQuaternion(this.car.quaternion);
     this.camera.lookAt(this.car.position.clone().add(lookOffset));
     this.onSpeed(this.speed);
+    this.onGear(this.physicsReady ? this.physics.currentGear : 'N');
   }
 
 }
