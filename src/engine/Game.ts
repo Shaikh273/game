@@ -184,14 +184,16 @@ export class MeridianGame {
   private buildLocation(id: string, grassTexture?: THREE.Texture) {
     this.disposeLocation();
     this.locationId = id;
-    const groundMaterial = id === 'kitano' && grassTexture
-      ? new THREE.MeshStandardMaterial({ color: '#a2a99a', map: grassTexture, roughness: 1 })
-      : new THREE.MeshStandardMaterial({ color: id === 'harbor' ? '#777d7b' : '#686e6d', roughness: .94 });
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(1800, 1800), groundMaterial);
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.y = id === 'harbor' ? -.205 : -.16;
-    ground.receiveShadow = true;
-    this.environmentRoot.add(ground);
+    if (id !== 'harbor') {
+      const groundMaterial = id === 'kitano' && grassTexture
+        ? new THREE.MeshStandardMaterial({ color: '#a2a99a', map: grassTexture, roughness: 1 })
+        : new THREE.MeshStandardMaterial({ color: '#686e6d', roughness: .94 });
+      const ground = new THREE.Mesh(new THREE.PlaneGeometry(1800, 1800), groundMaterial);
+      ground.rotation.x = -Math.PI / 2;
+      ground.position.y = -.16;
+      ground.receiveShadow = true;
+      this.environmentRoot.add(ground);
+    }
 
     if (id === 'harbor') {
       createHarbor(this.environmentRoot as unknown as THREE.Scene);
