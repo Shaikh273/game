@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createRoadCurve } from './Road';
 
 function seeded(seed: number) {
   let value = seed >>> 0;
@@ -8,6 +9,13 @@ function seeded(seed: number) {
 /** Procedural Kitano valley: low-rise Japanese town, hillside silhouettes and road furniture. */
 export function createCity(scene: THREE.Scene) {
   const random = seeded(441207);
+  const road = createRoadCurve();
+  const roadsidePosition = (t: number, side: number, offset: number) => {
+    const point = road.getPointAt(t);
+    const tangent = road.getTangentAt(t).normalize();
+    const normal = new THREE.Vector3(tangent.z, 0, -tangent.x).normalize();
+    return point.addScaledVector(normal, side * offset);
+  };
   const dummy = new THREE.Object3D();
   const buildingGeo = new THREE.BoxGeometry(1, 1, 1);
   const buildingMat = new THREE.MeshStandardMaterial({ color: '#777b78', roughness: .92, vertexColors: true });
@@ -15,11 +23,11 @@ export function createCity(scene: THREE.Scene) {
   const buildingColors = ['#777b78','#8b8980','#6b7472','#a39a88','#596a69','#938e82'].map(c => new THREE.Color(c));
   for (let i=0;i<430;i++) {
     const side = i % 2 ? -1 : 1;
-    const depth = 15 + random()*95;
+    const depth = 18 + random()*95;
     const width = 5 + random()*13;
     const height = 5 + random()*random()*30;
-    const z = (random()-.5)*1120;
-    dummy.position.set(side*depth,height/2-.1,z);
+    const point = roadsidePosition(.025 + random()*.95, side, depth);
+    dummy.position.set(point.x,height/2-.1,point.z);
     dummy.scale.set(width,height,5+random()*13);
     dummy.rotation.y = (random()-.5)*.12;
     dummy.updateMatrix();
@@ -34,7 +42,7 @@ export function createCity(scene: THREE.Scene) {
   const windows = new THREE.InstancedMesh(windowGeo,windowMat,1500);
   let wi=0;
   for (let i=0;i<115;i++) {
-    const side=i%2?-1:1, x=side*(17+random()*28), z=(random()-.5)*1050;
+    const side=i%2?-1:1, point=roadsidePosition(.025+random()*.95,side,18+random()*28), x=point.x, z=point.z;
     const floors=2+Math.floor(random()*5), columns=2+Math.floor(random()*4);
     for(let f=0;f<floors;f++) for(let c=0;c<columns;c++) {
       if(wi>=1500) break;
@@ -64,18 +72,19 @@ export function createCity(scene: THREE.Scene) {
     mesh.receiveShadow=true; scene.add(mesh);
   }
 
-  // Street lamps: curved arms and emissive lanterns.
+  // Street lamps follow the road curvature and sit beyond the guardrail.
   const poleMat=new THREE.MeshStandardMaterial({color:'#303a3b',metalness:.72,roughness:.35});
   const lampMat=new THREE.MeshStandardMaterial({color:'#fff0ce',emissive:'#ffcf8a',emissiveIntensity:1.7});
-  const poles=new THREE.InstancedMesh(new THREE.CylinderGeometry(.065,.095,7.2,8),poleMat,150);
-  const lamps=new THREE.InstancedMesh(new THREE.BoxGeometry(.55,.12,.28),lampMat,150);
+  const poles=new THREE.InstancedMesh(new THREE.CylinderGeometry(.065,.095,7.2,8),poleMat,160);
+  const lamps=new THREE.InstancedMesh(new THREE.BoxGeometry(.55,.12,.28),lampMat,160);
   let li=0;
-  for(let z=-560;z<=560;z+=15) for(const side of [-1,1]) {
-    if(random()>.74||li>=150) continue;
-    dummy.position.set(side*8.9,3.6,z); dummy.updateMatrix(); poles.setMatrixAt(li,dummy.matrix);
-    dummy.position.set(side*8.55,7.12,z); dummy.scale.setScalar(1); dummy.updateMatrix(); lamps.setMatrixAt(li,dummy.matrix); li++;
+  for(let i=0;i<80;i++) for(const side of [-1,1]) {
+    if(random()>.82||li>=160) continue;
+    const point=roadsidePosition(.025+i/82*.95,side,11.6);
+    dummy.position.set(point.x,3.6,point.z);dummy.updateMatrix();poles.setMatrixAt(li,dummy.matrix);
+    dummy.position.set(point.x-side*.42,7.12,point.z);dummy.scale.setScalar(1);dummy.updateMatrix();lamps.setMatrixAt(li,dummy.matrix);li++;
   }
-  poles.count=li; lamps.count=li; scene.add(poles,lamps);
+  poles.count=li;lamps.count=li;scene.add(poles,lamps);
 
   // Roadside guardrail reflectors and sparse signboards.
   const signPosts=new THREE.InstancedMesh(new THREE.BoxGeometry(.12,2.4,.12),poleMat,54);
