@@ -73,7 +73,7 @@ function makeAsphaltTexture() {
   }
   const texture = new THREE.CanvasTexture(canvas);
   texture.wrapS = THREE.RepeatWrapping; texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(1, 18); texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 8;
+  texture.repeat.set(1, 1); texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 8;
   return texture;
 }
 function makePine() {
