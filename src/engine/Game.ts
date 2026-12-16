@@ -12,7 +12,7 @@ import { DrivingAudio } from './DrivingAudio';
 export class MeridianGame {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(56, 1, 0.1, 2600);
+  private camera = new THREE.PerspectiveCamera(56, 1, 0.1, 8000);
   private car!: THREE.Group;
   private carLoader = new GLTFLoader();
   private loadedCarUrl?: string;
@@ -201,8 +201,8 @@ export class MeridianGame {
       const forward = new THREE.Vector3(Math.sin(this.car.rotation.y), 0, Math.cos(this.car.rotation.y));
       this.car.position.addScaledVector(forward, -this.speed * dt * (offRoad ? .105 : .17));
       this.car.position.x += this.lateralVelocity * dt;
-      if (this.car.position.z < -560) this.car.position.z = 560;
-      if (this.car.position.z > 560) this.car.position.z = -560;
+      if (this.car.position.z < -2850) this.car.position.z = 2850;
+      if (this.car.position.z > 2850) this.car.position.z = -2850;
       this.car.position.x = THREE.MathUtils.clamp(this.car.position.x, -8.8, 8.8);
       if (offRoad) this.speed = Math.max(0, this.speed - 18 * dt);
     }
