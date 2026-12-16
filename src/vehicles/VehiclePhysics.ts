@@ -75,6 +75,10 @@ export class VehiclePhysics {
     const bodyDesc = RAPIER.RigidBodyDesc.dynamic()
       .setTranslation(roadCurve.getPointAt(0.5).x, 0.34, roadCurve.getPointAt(0.5).z)
       .setCanSleep(false)
+      // This prototype road is flat. Keep the chassis upright and at a fixed ride
+      // height; only yaw rotation is allowed until proper wheel constraints exist.
+      .setEnabledRotations(false, true, false, true)
+      .setGravityScale(0)
       .setLinearDamping(0.035)
       .setAngularDamping(1.45)
       .setCcdEnabled(true);
@@ -188,6 +192,15 @@ export class VehiclePhysics {
 
     this.world.timestep = 1 / 120;
     this.world.step();
+    // Hard safety constraint for the current flat-road prototype: vertical motion and
+    // chassis pitch/roll cannot accumulate into the vehicle-launch behaviour.
+    const groundedPosition = this.chassis.translation();
+    const groundedVelocity = this.chassis.linvel();
+    this.chassis.setTranslation({ x: groundedPosition.x, y: 0.34, z: groundedPosition.z }, true);
+    this.chassis.setLinvel({ x: groundedVelocity.x, y: 0, z: groundedVelocity.z }, true);
+    const uprightRotation = this.chassis.rotation();
+    const yaw = 2 * Math.atan2(uprightRotation.y, uprightRotation.w);
+    this.chassis.setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }, true);
     const after = this.chassis.linvel();
     const afterQ = this.chassis.rotation();
     const afterForward = new THREE.Vector3(0, 0, -1).applyQuaternion(new THREE.Quaternion(afterQ.x, afterQ.y, afterQ.z, afterQ.w));
