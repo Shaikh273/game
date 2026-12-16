@@ -5,6 +5,7 @@ import { createRoadCurve } from '../environment/Road';
 export type VehicleInput = {
   throttle: boolean;
   brake: boolean;
+  reverse: boolean;
   steer: number;
   handbrake: boolean;
 };
@@ -127,16 +128,22 @@ export class VehiclePhysics {
 
     const mass = 1120;
     let longitudinalForce = 0;
-    if (input.throttle) {
-      // Forward throttle brakes a reversing car before accelerating it forward.
+    if (input.brake && Math.abs(longitudinal) > 0.12) {
+      // Service brakes bring the car to a stop; they never silently engage reverse.
+      longitudinalForce = -Math.sign(longitudinal) * 22000;
+    } else if (input.reverse && Math.abs(longitudinal) < 1.2) {
+      longitudinalForce = -4600;
+    } else if (input.throttle) {
+      // Forward throttle first brings a reversing car to a stop.
       longitudinalForce = longitudinal < -0.8
         ? 11200
         : 7900 * (1 - THREE.MathUtils.clamp(Math.max(longitudinal, 0) / 62, 0, .78));
-    } else if (input.brake) {
-      // Brake pedal becomes reverse torque only after the car has stopped.
-      longitudinalForce = longitudinal > 0.8 ? -12500 : -4200;
-    } else if (Math.abs(longitudinal) > .2) {
-      longitudinalForce = -Math.sign(longitudinal) * (180 + Math.abs(longitudinal) * 3.2);
+    }
+
+    // Aerodynamic drag and rolling resistance always oppose motion, even after releasing W.
+    const dragMagnitude = 165 + 0.42 * longitudinal * longitudinal;
+    if (Math.abs(longitudinal) > 0.08 && !input.brake) {
+      longitudinalForce -= Math.sign(longitudinal) * dragMagnitude;
     }
     const drive = forward.clone().multiplyScalar(longitudinalForce);
     this.chassis.addForce({ x: drive.x, y: drive.y, z: drive.z }, true);
@@ -190,9 +197,9 @@ export class VehiclePhysics {
     const afterQ = this.chassis.rotation();
     const afterForward = new THREE.Vector3(0, 0, -1).applyQuaternion(new THREE.Quaternion(afterQ.x, afterQ.y, afterQ.z, afterQ.w));
     this.speedKmh = (after.x * afterForward.x + after.y * afterForward.y + after.z * afterForward.z) * 3.6;
-    if (this.speedKmh > 1.5) this.gear = 'D';
+    if (Math.abs(this.speedKmh) < 0.7) { this.speedKmh = 0; this.gear = 'N'; }
+    else if (this.speedKmh > 1.5) this.gear = 'D';
     else if (this.speedKmh < -1.5) this.gear = 'R';
-    else this.gear = 'N';
   }
 
   get position() {
