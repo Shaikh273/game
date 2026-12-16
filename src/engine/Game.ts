@@ -35,6 +35,9 @@ export class MeridianGame {
   private effects!: WorldEffects;
   private boost = 100;
   private lateralVelocity = 0;
+  private yawRate = 0;
+  private readonly wheelbase = 2.85;
+  private readonly maxSteerAngle = THREE.MathUtils.degToRad(30);
   private groundHeightAt: (x: number, z: number) => number = () => 0;
   onReady: () => void = () => {};
   onSpeed: (speed: number) => void = () => {};
@@ -93,6 +96,8 @@ export class MeridianGame {
     const mapReady = createRealMap(this.scene).then(map => {
       this.groundHeightAt = map.heightAt;
       this.car.position.y = this.groundHeightAt(this.car.position.x, this.car.position.z) + 0.16;
+      const slope = (32 / 245) + (5.5 / 91) + (17 / 510);
+      this.car.rotation.y = Math.atan(slope);
       return map;
     });
     this.traffic = [];
@@ -206,39 +211,65 @@ export class MeridianGame {
     const boosting = this.driving && this.keys.has('shift') && throttle && this.boost > 0;
     if (boosting) this.boost = Math.max(0, this.boost - 24 * dt);
     else this.boost = Math.min(100, this.boost + 8 * dt);
-    if (throttle) {
-      if (this.speed < 0) this.speed = Math.min(0, this.speed + 190 * dt);
-      else this.speed = Math.min(boosting ? 360 : 300, this.speed + (boosting ? 168 : 112) * dt);
-    } else if (brake) {
-      if (this.speed > 1) this.speed = Math.max(0, this.speed - 190 * dt);
-      else this.speed = Math.max(-55, this.speed - 45 * dt);
-    } else if (handbrake) {
-      this.speed = THREE.MathUtils.damp(this.speed, 0, 8, dt);
-    } else {
-      this.speed = THREE.MathUtils.damp(this.speed, 0, .035, dt);
-    }
-    const targetSteer = left ? 1 : right ? -1 : 0;
-    this.steering = THREE.MathUtils.damp(this.steering, targetSteer, 8.5, dt);
+
+    // Vehicle speed is stored in km/h for the HUD/audio; all movement calculations use m/s.
+    const speedMps = this.speed / 3.6;
+    const roadCenterX = (z: number) => Math.sin(z / 245) * 32 + Math.sin(z / 91) * 5.5 + Math.sin(z / 510) * 17;
+    const roadSlopeAt = (z: number) => (32 / 245) * Math.cos(z / 245) + (5.5 / 91) * Math.cos(z / 91) + (17 / 510) * Math.cos(z / 510);
+    const roadEdge = Math.abs(this.car.position.x - roadCenterX(this.car.position.z)) > 5.45;
+    const maxForwardSpeed = boosting ? 220 : 190;
+
     if (this.driving) {
-      const turnFactor = THREE.MathUtils.clamp(this.speed / 72, 0, 1);
-      const roadCenterX = Math.sin(this.car.position.z / 245) * 32 + Math.sin(this.car.position.z / 91) * 5.5 + Math.sin(this.car.position.z / 510) * 17;
-      const offRoad = Math.abs(this.car.position.x - roadCenterX) > 5.35;
-      const grip = handbrake ? .58 : offRoad ? .72 : 1;
-      this.car.rotation.y += this.steering * turnFactor * 1.18 * grip * dt;
-      this.lateralVelocity = THREE.MathUtils.damp(this.lateralVelocity, this.steering * this.speed * (handbrake ? .032 : .012), handbrake ? 2.2 : 5.5, dt);
-      const roadSlope = (32 / 245) * Math.cos(this.car.position.z / 245) + (5.5 / 91) * Math.cos(this.car.position.z / 91) + (17 / 510) * Math.cos(this.car.position.z / 510);
-      const roadYaw = Math.atan(roadSlope);
-      this.car.rotation.y = THREE.MathUtils.damp(this.car.rotation.y, roadYaw + this.steering * turnFactor * .42, 3.8, dt);
-      const forward = new THREE.Vector3(Math.sin(this.car.rotation.y), 0, Math.cos(this.car.rotation.y));
-      this.car.position.addScaledVector(forward, -this.speed * dt * (offRoad ? .105 : .17));
-      this.car.position.x += this.lateralVelocity * dt;
-      if (this.car.position.z < -2850) this.car.position.z = 2850;
-      if (this.car.position.z > 2850) this.car.position.z = -2850;
-      this.car.position.x = THREE.MathUtils.clamp(this.car.position.x, roadCenterX - 8.8, roadCenterX + 8.8);
-      if (offRoad) this.speed = Math.max(0, this.speed - 18 * dt);
+      // Throttle, service brake and reverse use acceleration in m/s² converted to km/h/s.
+      if (throttle) {
+        if (this.speed < 0) this.speed = Math.min(0, this.speed + 9.5 * 3.6 * dt);
+        else {
+          const acceleration = (8.2 * (1 - THREE.MathUtils.clamp(speedMps / 58, 0, .88))) * (boosting ? 1.22 : 1);
+          this.speed = Math.min(maxForwardSpeed, this.speed + acceleration * 3.6 * dt);
+        }
+      } else if (brake) {
+        if (this.speed > 0) this.speed = Math.max(0, this.speed - 11.5 * 3.6 * dt);
+        else this.speed = Math.max(-28, this.speed - 4.2 * 3.6 * dt);
+      } else {
+        const drag = handbrake ? 7.5 : 1.05 + Math.max(0, speedMps) * .035;
+        const delta = drag * 3.6 * dt;
+        if (this.speed > 0) this.speed = Math.max(0, this.speed - delta);
+        else if (this.speed < 0) this.speed = Math.min(0, this.speed + delta);
+      }
+
+      const steerInput = (left ? 1 : 0) - (right ? 1 : 0);
+      const targetSteer = steerInput * this.maxSteerAngle;
+      this.steering = THREE.MathUtils.damp(this.steering, targetSteer, 5.8, dt);
+      const currentSpeed = this.speed / 3.6;
+      const grip = roadEdge ? .48 : handbrake ? .38 : 1;
+      const steerAngle = this.steering * grip;
+      // Bicycle-model yaw rate: steering response naturally reverses when reversing.
+      this.yawRate = currentSpeed / this.wheelbase * Math.tan(steerAngle);
+      this.car.rotation.y += this.yawRate * dt;
+
+      const forward = new THREE.Vector3(-Math.sin(this.car.rotation.y), 0, -Math.cos(this.car.rotation.y));
+      this.car.position.addScaledVector(forward, currentSpeed * dt);
+
+      // Mild lateral tyre slip, damped by grip; no artificial snap-to-centre or position clamp.
+      const rightVector = new THREE.Vector3(Math.cos(this.car.rotation.y), 0, -Math.sin(this.car.rotation.y));
+      const lateralAcceleration = -this.lateralVelocity * (roadEdge ? 1.4 : handbrake ? 1.0 : 5.5);
+      this.lateralVelocity += lateralAcceleration * dt;
+      this.car.position.addScaledVector(rightVector, this.lateralVelocity * dt);
+      if (Math.abs(this.lateralVelocity) > 12) this.lateralVelocity = Math.sign(this.lateralVelocity) * 12;
+
+      // The authored road is finite. Stop at its ends rather than teleporting the car off-map.
+      if (this.car.position.z < -1328 || this.car.position.z > 1328) {
+        this.car.position.z = THREE.MathUtils.clamp(this.car.position.z, -1328, 1328);
+        this.speed = 0;
+        this.lateralVelocity = 0;
+      }
+      if (roadEdge) this.speed = Math.max(0, this.speed - 2.2 * 3.6 * dt);
+    } else {
+      this.speed = THREE.MathUtils.damp(this.speed, 0, 4, dt);
     }
+
     const roadSurfaceY = this.groundHeightAt(this.car.position.x, this.car.position.z) + 0.16;
-    this.car.position.y = THREE.MathUtils.damp(this.car.position.y, roadSurfaceY + Math.sin(performance.now() * 0.004) * (this.speed > 1 ? 0.009 : 0.002), 14, dt);
+    this.car.position.y = THREE.MathUtils.damp(this.car.position.y, roadSurfaceY, 12, dt);
     this.effects.update(dt,this.car.position,this.speed);
     this.audio.update(this.speed,throttle,boosting,this.paused);
     for (const vehicle of this.traffic) {
@@ -247,8 +278,8 @@ export class MeridianGame {
       const z = data.baseZ + Math.sin(this.elapsed * 0.18 + data.phase) * 7 + direction * this.elapsed * 2.2;
       vehicle.position.z = ((z + 560) % 1120 + 1120) % 1120 - 560;
     }
-    for (const wheel of this.wheelGroups) wheel.rotation.x -= this.speed * dt * 0.12;
-    for (const wheel of this.frontWheels) wheel.rotation.y = -this.steering * .34;
+    for (const wheel of this.wheelGroups) wheel.rotation.x -= (this.speed / 3.6) * dt / 0.34;
+    for (const wheel of this.frontWheels) wheel.rotation.y = -this.steering;
     if (this.brakeLightMaterial) this.brakeLightMaterial.emissiveIntensity = brake || handbrake ? 5.2 : 2.4;
     if (!this.driving) {
       // Garage/showroom framing is deliberately wider than the driving chase camera.
@@ -262,7 +293,7 @@ export class MeridianGame {
       const target = this.car.position.clone().add(offset);
       this.camera.position.lerp(target, 1 - Math.exp(-5.2 * dt));
     }
-    const speedFov = this.baseFov + THREE.MathUtils.clamp(this.speed / 300, 0, 1) * 13;
+    const speedFov = this.baseFov + THREE.MathUtils.clamp(this.speed / 220, 0, 1) * 10;
     this.camera.fov = THREE.MathUtils.damp(this.camera.fov, speedFov, 3.5, dt);
     this.camera.updateProjectionMatrix();
     const look = this.car.position.clone().add(new THREE.Vector3(0, 1.0, 0));
