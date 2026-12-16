@@ -1,11 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createForest } from '../environment/Forest';
-import { createRoad } from '../environment/Road';
 import { createCar } from '../vehicles/Car';
 import { createRealMap } from '../environment/RealMap';
-import { createTraffic } from '../vehicles/Traffic';
 import { WorldEffects } from '../environment/WorldEffects';
 import { DrivingAudio } from './DrivingAudio';
 
@@ -79,7 +76,7 @@ export class MeridianGame {
 
     // Real terrain, satellite imagery and mapped roads replace the synthetic test world.
     const mapReady = createRealMap(this.scene);
-    this.traffic = createTraffic(this.scene);
+    this.traffic = [];
     this.effects = new WorldEffects(this.scene);
     this.car = createCar();
     this.car.position.set(0, 0.02, 5.2);
