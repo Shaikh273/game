@@ -23,6 +23,7 @@ export class VehiclePhysics {
   private readonly maxSteer = THREE.MathUtils.degToRad(30);
   private speedKmh = 0;
   private gear = 'N';
+  private accumulator = 0;
 
   async init() {
     if (this.initialized) return;
@@ -85,6 +86,18 @@ export class VehiclePhysics {
 
   step(dt: number, input: VehicleInput) {
     if (!this.initialized) return;
+    this.accumulator += Math.min(dt, .08);
+    const fixedStep = 1 / 120;
+    let substeps = 0;
+    while (this.accumulator >= fixedStep && substeps < 8) {
+      this.simulateStep(fixedStep, input);
+      this.accumulator -= fixedStep;
+      substeps++;
+    }
+    if (substeps === 8) this.accumulator = 0;
+  }
+
+  private simulateStep(dt: number, input: VehicleInput) {
     const translation = this.chassis.translation();
     const rotation = this.chassis.rotation();
     const q = new THREE.Quaternion(rotation.x, rotation.y, rotation.z, rotation.w);
@@ -156,7 +169,7 @@ export class VehiclePhysics {
       this.chassis.addForce({ x: rearLock.x, y: rearLock.y, z: rearLock.z }, true);
     }
 
-    this.world.timestep = Math.min(Math.max(dt, 1 / 240), 1 / 30);
+    this.world.timestep = 1 / 120;
     this.world.step();
     const after = this.chassis.linvel();
     const afterQ = this.chassis.rotation();
