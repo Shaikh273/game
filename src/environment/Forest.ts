@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createRoadCurve } from './Road';
 
 function seeded(seed: number) {
   let value = seed >>> 0;
@@ -10,6 +11,13 @@ function seeded(seed: number) {
 
 export function createForest(scene: THREE.Scene) {
   const random = seeded(91273);
+  const road = createRoadCurve();
+  const roadsidePosition = (t: number, side: number, offset: number) => {
+    const point = road.getPointAt(t);
+    const tangent = road.getTangentAt(t).normalize();
+    const normal = new THREE.Vector3(tangent.z, 0, -tangent.x).normalize();
+    return point.addScaledVector(normal, side * offset);
+  };
   const trunkGeometry = new THREE.CylinderGeometry(0.16, 0.38, 10.8, 9);
   const trunkMaterial = new THREE.MeshStandardMaterial({ color: '#403a31', roughness: 1 });
   const trunkCount = 980;
@@ -35,8 +43,9 @@ export function createForest(scene: THREE.Scene) {
   for (let i = 0; i < trunkCount; i++) {
     const side = i % 2 === 0 ? -1 : 1;
     const lane = random();
-    const x = side * (8.8 + lane * 66);
-    const z = (random() - 0.5) * 1020;
+    const point = roadsidePosition(.025 + random() * .95, side, 10.5 + lane * 68);
+    const x = point.x;
+    const z = point.z;
     const scale = 0.62 + random() * 1.2;
     const rotation = random() * Math.PI * 2;
     dummy.position.set(x, 5.4 * scale - 0.08, z);
@@ -67,7 +76,8 @@ export function createForest(scene: THREE.Scene) {
   for (let i = 0; i < 1500; i++) {
     const side = i % 2 ? -1 : 1;
     const s = 0.28 + random() * 1.35;
-    dummy.position.set(side * (7.2 + random() * 51), 0.08 + s * 0.22, (random() - 0.5) * 1000);
+    const point = roadsidePosition(.02 + random() * .96, side, 8.2 + random() * 44);
+    dummy.position.set(point.x, 0.08 + s * 0.22, point.z);
     dummy.scale.set(s * 1.5, s * 0.65, s);
     dummy.rotation.set(random() * 2, random() * 6, random() * 2);
     dummy.updateMatrix(); shrubs.setMatrixAt(i, dummy.matrix);
@@ -80,7 +90,8 @@ export function createForest(scene: THREE.Scene) {
   for (let i = 0; i < 260; i++) {
     const side = i % 2 ? -1 : 1;
     const s = 0.18 + random() * 0.8;
-    dummy.position.set(side * (6.9 + random() * 14), -0.02 + s * 0.45, (random() - 0.5) * 1000);
+    const point = roadsidePosition(.02 + random() * .96, side, 7.8 + random() * 14);
+    dummy.position.set(point.x, -0.02 + s * 0.45, point.z);
     dummy.scale.set(s * 1.7, s, s * 1.2);
     dummy.rotation.set(random(), random() * 6, random());
     dummy.updateMatrix(); rocks.setMatrixAt(i, dummy.matrix);
@@ -94,7 +105,8 @@ export function createForest(scene: THREE.Scene) {
   for (let i = 0; i < 90; i++) {
     const side = i % 2 ? -1 : 1;
     const h = 7 + random() * 8;
-    dummy.position.set(side * (7.5 + random() * 5.5), h / 2, (random() - 0.5) * 1000);
+    const point = roadsidePosition(.02 + random() * .96, side, 8.5 + random() * 5.5);
+    dummy.position.set(point.x, h / 2, point.z);
     dummy.scale.set(0.8 + random() * 0.6, h / 10, 0.8 + random() * 0.6);
     dummy.rotation.set((random() - 0.5) * 0.08, random() * 6, (random() - 0.5) * 0.08);
     dummy.updateMatrix(); birches.setMatrixAt(i, dummy.matrix);
