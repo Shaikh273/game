@@ -73,14 +73,14 @@ export class VehiclePhysics {
     );
 
     const bodyDesc = RAPIER.RigidBodyDesc.dynamic()
-      .setTranslation(roadCurve.getPointAt(0.5).x, 0.76, roadCurve.getPointAt(0.5).z)
+      .setTranslation(roadCurve.getPointAt(0.5).x, 0.34, roadCurve.getPointAt(0.5).z)
       .setCanSleep(false)
       .setLinearDamping(0.035)
       .setAngularDamping(1.45)
       .setCcdEnabled(true);
     this.chassis = this.world.createRigidBody(bodyDesc);
     this.world.createCollider(
-      RAPIER.ColliderDesc.cuboid(0.98, 0.34, 2.12)
+      RAPIER.ColliderDesc.cuboid(0.98, 0.30, 2.12)
         .setMass(1120)
         .setFriction(0.72)
         .setRestitution(0.02),
@@ -168,32 +168,14 @@ export class VehiclePhysics {
     const yawTorque = THREE.MathUtils.clamp((desiredYawRate - yawRate) * 5200, -8500, 8500);
     this.chassis.addTorque({ x: 0, y: yawTorque, z: 0 }, true);
 
-    // Four independent raycast spring/damper units provide suspension travel and wheel contact.
-    const originBase = new THREE.Vector3(translation.x, translation.y, translation.z);
-    const rayDirection = up.clone().negate();
+    // Stable baseline: the chassis collider itself rests on the road collider.
+    // The previous custom raycast springs applied forces without wheel constraints and
+    // repeatedly launched the chassis. Keep wheel travel telemetry neutral until a
+    // proper constrained suspension is implemented.
     for (const wheel of this.wheels) {
-      const wheelWorld = wheel.offset.clone().applyQuaternion(q).add(originBase);
-      const origin = wheelWorld.clone().add(up.clone().multiplyScalar(0.02));
-      const ray = new RAPIER.Ray(origin, rayDirection);
-      const hit = this.world.castRayAndGetNormal(ray, this.wheelRadius + this.suspensionRest + this.suspensionTravel, true, undefined, undefined, undefined, this.chassis);
-      if (hit) {
-        const distance = hit.timeOfImpact;
-        const compression = THREE.MathUtils.clamp(this.wheelRadius + this.suspensionRest - distance, 0, this.suspensionTravel);
-        const compressionVelocity = wheel.suspensionInitialized
-          ? THREE.MathUtils.clamp((compression - wheel.compression) / Math.max(dt, 1 / 240), -0.65, 0.65)
-          : 0;
-        wheel.previousCompression = wheel.compression;
-        wheel.compression = compression;
-        wheel.suspensionInitialized = true;
-        // Limit each spring so the initial contact cannot overpower the car's weight.
-        const springForce = Math.max(0, compression * this.springRate + compressionVelocity * this.damperRate);
-        const contactNormal = new THREE.Vector3(hit.normal.x, hit.normal.y, hit.normal.z);
-        const force = contactNormal.multiplyScalar(Math.min(springForce, 3200));
-        const point = wheelWorld.clone().add(rayDirection.clone().multiplyScalar(distance));
-        this.chassis.addForceAtPoint({ x: force.x, y: force.y, z: force.z }, { x: point.x, y: point.y, z: point.z }, true);
-      } else {
-        wheel.compression = 0;
-      }
+      wheel.previousCompression = wheel.compression;
+      wheel.compression = 0;
+      wheel.suspensionInitialized = false;
     }
 
     // Handbrake locks rear axle response and increases yaw freedom.
