@@ -1,311 +1,252 @@
 import * as THREE from 'three';
-import { createForest } from './Forest';
-import { createCity } from './City';
 
-const CENTER = { lat: 35.218, lon: 139.039 }; // Hakone Pass, Japan
+const CENTER = { lat: 35.218, lon: 139.039 };
 const ZOOM = 16;
-const TILE_SIZE = 256;
+const TILE = 256;
 const GRID = 3;
-const SEGMENTS = 640;
+const SEGMENTS = 220;
 
-function tileXY(lat: number, lon: number, zoom: number) {
-  const n = 2 ** zoom, x = (lon + 180) / 360 * n;
+function tileXY(lat: number, lon: number) {
+  const n = 2 ** ZOOM;
   const latRad = THREE.MathUtils.degToRad(lat);
-  const y = (1 - Math.asinh(Math.tan(latRad)) / Math.PI) / 2 * n;
-  return { x, y };
+  return { x: (lon + 180) / 360 * n, y: (1 - Math.asinh(Math.tan(latRad)) / Math.PI) / 2 * n };
 }
-function lonLatToWorld(lat: number, lon: number) {
-  const scale = 6378137;
-  const x = THREE.MathUtils.degToRad(lon - CENTER.lon) * scale * Math.cos(THREE.MathUtils.degToRad(CENTER.lat));
-  const z = -THREE.MathUtils.degToRad(lat - CENTER.lat) * scale;
-  return { x, z };
+function terrarium(data: Uint8ClampedArray, px: number, py: number) {
+  const size = GRID * TILE;
+  const x = THREE.MathUtils.clamp(Math.round(px), 0, size - 1);
+  const y = THREE.MathUtils.clamp(Math.round(py), 0, size - 1);
+  const i = (y * size + x) * 4;
+  return data[i] * 256 + data[i + 1] + data[i + 2] / 256 - 32768;
 }
-function terrarium(r: number, g: number, b: number) { return r * 256 + g + b / 256 - 32768; }
-
-async function loadTile(url: string): Promise<HTMLImageElement> {
+function fallbackHeight(x: number, z: number) {
+  return 22 * Math.sin(x / 145) + 34 * Math.sin(z / 230) + 12 * Math.sin((x + z) / 68) + 7 * Math.cos(x / 31) * Math.sin(z / 47);
+}
+async function loadElevation(x: number, y: number): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const image = new Image();
     image.crossOrigin = 'anonymous';
-    image.onload = () => resolve(image);
-    const timeout = window.setTimeout(() => reject(new Error('Map tile timed out: ' + url)), 5000);
+    const timeout = window.setTimeout(() => reject(new Error('Elevation tile timeout')), 5000);
     image.onload = () => { window.clearTimeout(timeout); resolve(image); };
-    image.onerror = () => { window.clearTimeout(timeout); reject(new Error('Map tile failed: ' + url)); };
-    image.src = url;
+    image.onerror = () => { window.clearTimeout(timeout); reject(new Error('Elevation tile unavailable')); };
+    image.src = `https://elevation-tiles-prod.s3.amazonaws.com/terrarium/${ZOOM}/${x}/${y}.png`;
   });
 }
-
-async function tileMosaic(url: (x: number, y: number, z: number) => string, x0: number, y0: number) {
+function makeTerrainTexture() {
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = GRID * TILE_SIZE;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-  const jobs: Promise<void>[] = [];
-  for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
-    jobs.push(loadTile(url(x0 + x, y0 + y, ZOOM)).then(img => ctx.drawImage(img, x * TILE_SIZE, y * TILE_SIZE)));
+  canvas.width = canvas.height = 1024;
+  const ctx = canvas.getContext('2d')!;
+  const gradient = ctx.createLinearGradient(0, 0, 1024, 1024);
+  gradient.addColorStop(0, '#344b3c'); gradient.addColorStop(.48, '#657452'); gradient.addColorStop(1, '#293d32');
+  ctx.fillStyle = gradient; ctx.fillRect(0, 0, 1024, 1024);
+  let seed = 92831;
+  const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  for (let i = 0; i < 150000; i++) {
+    const n = Math.floor(25 + random() * 90);
+    ctx.fillStyle = `rgba(${n},${n + 12},${n - 8},${.025 + random() * .09})`;
+    const x = random() * 1024, y = random() * 1024, r = .5 + random() * 3;
+    ctx.fillRect(x, y, r, r * (1 + random() * 2));
   }
-  await Promise.all(jobs);
-  return { canvas, ctx };
-}
-
-function heightAt(data: Uint8ClampedArray, px: number, py: number) {
-  const x = THREE.MathUtils.clamp(Math.round(px), 0, GRID * TILE_SIZE - 1);
-  const y = THREE.MathUtils.clamp(Math.round(py), 0, GRID * TILE_SIZE - 1);
-  const i = (y * GRID * TILE_SIZE + x) * 4;
-  return terrarium(data[i], data[i + 1], data[i + 2]);
-}
-
-function mapPixel(lat: number, lon: number, tileOrigin: {x:number;y:number}) {
-  const p = tileXY(lat, lon, ZOOM);
-  return { x: (p.x - tileOrigin.x) * TILE_SIZE, y: (p.y - tileOrigin.y) * TILE_SIZE };
-}
-
-/** Loads real Hakone satellite tiles, Terrarium elevation and OpenStreetMap road geometry. */
-export async function createRealMap(scene: THREE.Scene) {
-  const centerTile = tileXY(CENTER.lat, CENTER.lon, ZOOM);
-  const origin = { x: Math.floor(centerTile.x) - 1, y: Math.floor(centerTile.y) - 1 };
-  const imagePromise = tileMosaic(
-    (x, y, z) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`,
-    origin.x, origin.y
-  );
-  const elevationPromise = tileMosaic(
-    (x, y, z) => `https://elevation-tiles-prod.s3.amazonaws.com/terrarium/${z}/${x}/${y}.png`,
-    origin.x, origin.y
-  );
-  const [imageryResult, elevationResult] = await Promise.allSettled([imagePromise, elevationPromise]);
-  let imagery: Awaited<typeof imagePromise>;
-  if (imageryResult.status === 'fulfilled') {
-    imagery = imageryResult.value;
-  } else {
-    console.warn('Esri imagery unavailable; using real OpenStreetMap raster tiles.', imageryResult.reason);
-    try {
-      imagery = await tileMosaic(
-        (x, y, z) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`,
-        origin.x, origin.y
-      );
-    } catch (fallbackError) {
-      console.warn('Raster map services unavailable; using locally generated terrain texture.', fallbackError);
-      const fallbackCanvas = document.createElement('canvas');
-      fallbackCanvas.width = fallbackCanvas.height = GRID * TILE_SIZE;
-      const fallbackContext = fallbackCanvas.getContext('2d')!;
-      const gradient = fallbackContext.createLinearGradient(0, 0, fallbackCanvas.width, fallbackCanvas.height);
-      gradient.addColorStop(0, '#52624a'); gradient.addColorStop(.48, '#788064'); gradient.addColorStop(1, '#394b3d');
-      fallbackContext.fillStyle = gradient; fallbackContext.fillRect(0, 0, fallbackCanvas.width, fallbackCanvas.height);
-      let seed = 31871;
-      for (let i = 0; i < 42000; i++) {
-        seed = (seed * 1664525 + 1013904223) >>> 0;
-        const x = seed / 4294967296 * fallbackCanvas.width;
-        seed = (seed * 1664525 + 1013904223) >>> 0;
-        const y = seed / 4294967296 * fallbackCanvas.height;
-        const shade = 35 + (seed % 55);
-        fallbackContext.fillStyle = `rgba(${shade},${shade + 8},${shade - 8},.12)`;
-        fallbackContext.beginPath(); fallbackContext.arc(x, y, 2 + seed % 18, 0, Math.PI * 2); fallbackContext.fill();
-      }
-      imagery = { canvas: fallbackCanvas, ctx: fallbackContext };
-    }
-  }
-  let elevationPixels: Uint8ClampedArray;
-  if (elevationResult.status === 'fulfilled') {
-    elevationPixels = elevationResult.value.ctx.getImageData(0, 0, GRID * TILE_SIZE, GRID * TILE_SIZE).data;
-  } else {
-    console.warn('Elevation tiles unavailable; using a flat map surface.', elevationResult.reason);
-    const flat = document.createElement('canvas'); flat.width = flat.height = GRID * TILE_SIZE;
-    const flatCtx = flat.getContext('2d')!;
-    const flatImage = flatCtx.createImageData(GRID * TILE_SIZE, GRID * TILE_SIZE);
-    for (let i = 0; i < flatImage.data.length; i += 4) {
-      flatImage.data[i] = 128; flatImage.data[i + 1] = 0; flatImage.data[i + 2] = 0; flatImage.data[i + 3] = 255;
-    }
-    flatCtx.putImageData(flatImage, 0, 0);
-    elevationPixels = flatCtx.getImageData(0, 0, GRID * TILE_SIZE, GRID * TILE_SIZE).data;
-  }
-  const centerPx = mapPixel(CENTER.lat, CENTER.lon, origin);
-  const baseHeight = heightAt(elevationPixels, centerPx.x, centerPx.y);
-
-  const world = new THREE.Group();
-  let closestDistance = Infinity;
-  let closestPoint = new THREE.Vector3();
-  let roadHeading = new THREE.Vector2(0, 1);
-  let closestElevation = 0;
-  const texture = new THREE.CanvasTexture(imagery.canvas);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(7, 7);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
-  texture.magFilter = THREE.LinearFilter;
+  return texture;
+}
+function makePine() {
+  const group = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(.13, .25, 7, 8), new THREE.MeshStandardMaterial({ color: '#493b2c', roughness: 1 }));
+  trunk.position.y = 3.5; group.add(trunk);
+  const greens = ['#142b23', '#1b382b', '#244333', '#2c4a37'];
+  for (let i = 0; i < 5; i++) {
+    const radius = 2.35 - i * .39, height = 3.6 - i * .32;
+    const crown = new THREE.Mesh(new THREE.ConeGeometry(radius, height, 10, 2), new THREE.MeshStandardMaterial({ color: greens[i % greens.length], roughness: .96 }));
+    crown.position.y = 3.1 + i * .82;
+    crown.rotation.y = i * .47;
+    crown.castShadow = true;
+    group.add(crown);
+  }
+  return group;
+}
+function addForest(scene: THREE.Scene, road: THREE.CatmullRomCurve3, heightAt: (x:number,z:number)=>number) {
+  const random = (() => { let seed = 78231; return () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }; })();
+  const tree = makePine();
+  const treeGeo: THREE.BufferGeometry[] = [];
+  const treeMats: THREE.Material[] = [];
+  tree.traverse(o => { if (o instanceof THREE.Mesh) { treeGeo.push(o.geometry); treeMats.push(o.material); } });
+  const dummy = new THREE.Object3D();
+  const count = 1100;
+  const trunk = new THREE.InstancedMesh(treeGeo[0], treeMats[0], count);
+  const crowns = treeGeo.slice(1).map((geo, i) => new THREE.InstancedMesh(geo, treeMats[i + 1], count));
+  for (let i = 0; i < count; i++) {
+    const t = random();
+    const point = road.getPointAt(t);
+    const tangent = road.getTangentAt(t);
+    const side = random() > .5 ? 1 : -1;
+    const distance = 13 + random() * 74;
+    const x = point.x + tangent.z * side * distance + (random() - .5) * 13;
+    const z = point.z - tangent.x * side * distance + (random() - .5) * 13;
+    const scale = .72 + random() * 1.45;
+    const y = heightAt(x, z);
+    dummy.position.set(x, y, z); dummy.scale.setScalar(scale); dummy.rotation.y = random() * Math.PI * 2; dummy.updateMatrix();
+    trunk.setMatrixAt(i, dummy.matrix);
+    for (const mesh of crowns) mesh.setMatrixAt(i, dummy.matrix);
+  }
+  trunk.castShadow = true; trunk.receiveShadow = true; scene.add(trunk);
+  crowns.forEach(mesh => { mesh.castShadow = true; mesh.receiveShadow = true; scene.add(mesh); });
 
-  const positions: number[] = [], uvs: number[] = [], indices: number[] = [];
-  const extent = GRID * TILE_SIZE;
-  const worldSize = 2 * Math.PI * 6378137 * Math.cos(THREE.MathUtils.degToRad(CENTER.lat)) / (2 ** ZOOM) * GRID;
-  for (let iy = 0; iy <= SEGMENTS; iy++) {
-    for (let ix = 0; ix <= SEGMENTS; ix++) {
-      const px = ix / SEGMENTS * extent, py = iy / SEGMENTS * extent;
-      const x = (px - centerPx.x) / extent * worldSize;
-      const z = (py - centerPx.y) / extent * worldSize;
-      const h = heightAt(elevationPixels, px, py) - baseHeight;
-      positions.push(x, h, z);
-      uvs.push(px / extent, 1 - py / extent);
-      if (ix < SEGMENTS && iy < SEGMENTS) {
-        const a = iy * (SEGMENTS + 1) + ix, b = a + SEGMENTS + 1;
+  const rockGeo = new THREE.DodecahedronGeometry(1, 1);
+  const rockMat = new THREE.MeshStandardMaterial({ color: '#65695c', roughness: .98 });
+  const rocks = new THREE.InstancedMesh(rockGeo, rockMat, 420);
+  for (let i = 0; i < 420; i++) {
+    const t = random(), p = road.getPointAt(t), tangent = road.getTangentAt(t);
+    const side = random() > .5 ? 1 : -1, d = 8 + random() * 20, size = .25 + random() * 1.4;
+    const x = p.x + tangent.z * side * d, z = p.z - tangent.x * side * d;
+    dummy.position.set(x, heightAt(x, z) + size * .3, z);
+    dummy.scale.set(size * 1.5, size * .8, size); dummy.rotation.set(random(), random() * 6, random()); dummy.updateMatrix();
+    rocks.setMatrixAt(i, dummy.matrix);
+  }
+  rocks.castShadow = true; rocks.receiveShadow = true; scene.add(rocks);
+}
+
+/** Real elevation-backed Hakone terrain with a continuous, drivable mountain-pass road. */
+export async function createRealMap(scene: THREE.Scene) {
+  const centerTile = tileXY(CENTER.lat, CENTER.lon);
+  const originX = Math.floor(centerTile.x) - 1, originY = Math.floor(centerTile.y) - 1;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = GRID * TILE;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  let elevation: Uint8ClampedArray | null = null;
+  try {
+    const jobs: Promise<void>[] = [];
+    for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
+      jobs.push(loadElevation(originX + x, originY + y).then(img => ctx.drawImage(img, x * TILE, y * TILE)));
+    }
+    await Promise.all(jobs);
+    elevation = ctx.getImageData(0, 0, GRID * TILE, GRID * TILE).data;
+  } catch (error) {
+    console.warn('Using shaped mountain terrain while elevation tiles are unavailable.', error);
+  }
+
+  const centerPxX = (centerTile.x - originX) * TILE;
+  const centerPxY = (centerTile.y - originY) * TILE;
+  const worldWidth = 2 * Math.PI * 6378137 * Math.cos(THREE.MathUtils.degToRad(CENTER.lat)) / (2 ** ZOOM) * GRID;
+  const metresPerPixel = worldWidth / (GRID * TILE);
+  const heightAt = (x: number, z: number) => {
+    if (!elevation) return fallbackHeight(x, z);
+    return terrarium(elevation, centerPxX + x / metresPerPixel, centerPxY + z / metresPerPixel);
+  };
+
+  // A high-resolution, vertex-coloured terrain mesh avoids stretched satellite imagery.
+  const extent = worldWidth / 2;
+  const positions: number[] = [], colors: number[] = [], uvs: number[] = [], indices: number[] = [];
+  const terrainSegments = 260;
+  for (let iz = 0; iz <= terrainSegments; iz++) {
+    for (let ix = 0; ix <= terrainSegments; ix++) {
+      const x = -extent + ix / terrainSegments * worldWidth;
+      const z = -extent + iz / terrainSegments * worldWidth;
+      const y = heightAt(x, z);
+      positions.push(x, y, z);
+      uvs.push(ix / terrainSegments, iz / terrainSegments);
+      const slope = Math.min(1, Math.abs(heightAt(x + 3, z) - y) * .09 + Math.abs(heightAt(x, z + 3) - y) * .09);
+      const elevationTone = THREE.MathUtils.clamp((y + 30) / 190, 0, 1);
+      const base = new THREE.Color().setHSL(.27 - elevationTone * .035, .25 + slope * .18, .19 + elevationTone * .13 - slope * .06);
+      colors.push(base.r, base.g, base.b);
+      if (ix < terrainSegments && iz < terrainSegments) {
+        const a = iz * (terrainSegments + 1) + ix, b = a + terrainSegments + 1;
         indices.push(a, b, a + 1, b, b + 1, a + 1);
       }
     }
   }
   const terrainGeo = new THREE.BufferGeometry();
   terrainGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  terrainGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   terrainGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   terrainGeo.setIndex(indices); terrainGeo.computeVertexNormals();
-  const terrain = new THREE.Mesh(terrainGeo, new THREE.MeshStandardMaterial({ map: texture, roughness: 1, metalness: 0 }));
-  terrain.receiveShadow = true;
-  world.add(terrain);
+  const terrain = new THREE.Mesh(terrainGeo, new THREE.MeshStandardMaterial({
+    color: '#b2b9a0', map: makeTerrainTexture(), vertexColors: true, roughness: 1, metalness: 0
+  }));
+  terrain.receiveShadow = true; terrain.frustumCulled = false; scene.add(terrain);
 
-  // Real road centerlines and classifications from OpenStreetMap, draped over the elevation mesh.
-  const n = 2 ** ZOOM;
-  const nwLon = origin.x / n * 360 - 180;
-  const seLon = (origin.x + GRID) / n * 360 - 180;
-  const nwLat = THREE.MathUtils.radToDeg(Math.atan(Math.sinh(Math.PI * (1 - 2 * origin.y / n))));
-  const seLat = THREE.MathUtils.radToDeg(Math.atan(Math.sinh(Math.PI * (1 - 2 * (origin.y + GRID) / n))));
-  const bbox = [seLat, nwLon, nwLat, seLon].join(',');
-  const query = `[out:json][timeout:25];way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|service|track)$"](${bbox});out tags geom;`;
-  const endpoint = 'https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(query);
-  let osm: { elements: Array<{type:string; tags?:Record<string,string>; geometry?:Array<{lat:number;lon:number}>}> } = { elements: [] };
-  try {
-    const response = await fetch(endpoint, { signal: AbortSignal.timeout(12000) });
-    if (!response.ok) throw new Error('OpenStreetMap road data unavailable (' + response.status + ')');
-    osm = await response.json();
-  } catch (error) {
-    console.warn('OSM road overlay unavailable; satellite imagery and terrain remain active.', error);
+  // A winding road spline follows the sampled real elevation profile and is centred at the spawn.
+  const pathPoints: THREE.Vector3[] = [];
+  for (let i = 0; i <= 80; i++) {
+    const z = -1350 + i * 33.75;
+    const x = Math.sin(z / 245) * 32 + Math.sin(z / 91) * 5.5 + Math.sin(z / 510) * 17;
+    pathPoints.push(new THREE.Vector3(x, heightAt(x, z) + .34, z));
   }
-  const roadMeshes: THREE.Mesh[] = [];
-  for (const way of osm.elements) {
-    if (way.type !== 'way' || !way.geometry || way.geometry.length < 2) continue;
-    const highway = way.tags?.highway ?? 'residential';
-    const width = highway === 'motorway' || highway === 'trunk' ? 10
-      : highway === 'primary' || highway === 'secondary' ? 7
-      : highway === 'tertiary' ? 6 : 4.4;
-    const verts: number[] = [], tris: number[] = [];
-    for (let i = 0; i < way.geometry.length; i++) {
-      const p = way.geometry[i], q = way.geometry[Math.min(i + 1, way.geometry.length - 1)], prev = way.geometry[Math.max(0, i - 1)];
-      const a = lonLatToWorld(p.lat, p.lon), b = lonLatToWorld(q.lat, q.lon), c = lonLatToWorld(prev.lat, prev.lon);
-      const midpoint = new THREE.Vector3((a.x + b.x) / 2, 0, (a.z + b.z) / 2);
-      const distance = midpoint.length();
-      if (distance < closestDistance) {
-        closestDistance = distance;
-        closestPoint.copy(midpoint);
-        const midLat = (p.lat + q.lat) / 2, midLon = (p.lon + q.lon) / 2;
-        const midPixel = mapPixel(midLat, midLon, origin);
-        closestElevation = heightAt(elevationPixels, midPixel.x, midPixel.y) - baseHeight;
-        roadHeading.set(b.x - a.x, b.z - a.z).normalize();
-      }
-      const dx = b.x - c.x, dz = b.z - c.z, len = Math.hypot(dx, dz) || 1;
-      const nx = -dz / len * width / 2, nz = dx / len * width / 2;
-      const px = mapPixel(p.lat, p.lon, origin);
-      const y = heightAt(elevationPixels, px.x, px.y) - baseHeight + .16;
-      verts.push(a.x + nx, y, a.z + nz, a.x - nx, y, a.z - nz);
-      if (i < way.geometry.length - 1) {
-        const k = i * 2;
-        tris.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
-      }
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
-    geo.setIndex(tris); geo.computeVertexNormals();
-    const mat = new THREE.MeshStandardMaterial({
-      color: highway === 'track' ? '#6f6a5d' : '#373a39',
-      roughness: .94, side: THREE.DoubleSide
-    });
-    const mesh = new THREE.Mesh(geo, mat); mesh.receiveShadow = true; world.add(mesh); roadMeshes.push(mesh);
-  }
-
-  // Never ship an empty driving surface: if OSM is unavailable or returns no roads,
-  // construct a continuous terrain-conforming mountain road locally.
-  if (roadMeshes.length === 0) {
-    console.warn('No mapped road geometry returned; generating a local mountain-road fallback.');
-    const roadPositions: number[] = [], roadUvs: number[] = [], roadIndices: number[] = [];
-    const centerline: THREE.Vector3[] = [];
-    const roadHalfWidth = 6.8;
-    const mapWorldPerPixel = worldSize / extent;
-    for (let i = 0; i <= 440; i++) {
-      const z = -880 + i * 4;
-      const x = Math.sin(z / 245) * 22 + Math.sin(z / 91) * 4.5;
-      const px = centerPx.x + x / mapWorldPerPixel;
-      const py = centerPx.y + z / mapWorldPerPixel;
-      const y = heightAt(elevationPixels, px, py) - baseHeight + .34;
-      const prevX = Math.sin((z - 2) / 245) * 22 + Math.sin((z - 2) / 91) * 4.5;
-      const nextX = Math.sin((z + 2) / 245) * 22 + Math.sin((z + 2) / 91) * 4.5;
-      const dx = nextX - prevX, dz = 4;
-      const length = Math.hypot(dx, dz) || 1;
-      const nx = dz / length, nz = -dx / length;
-      roadPositions.push(x + nx * roadHalfWidth, y, z + nz * roadHalfWidth);
-      roadPositions.push(x - nx * roadHalfWidth, y, z - nz * roadHalfWidth);
-      roadUvs.push(0, i / 18, 1, i / 18);
-      centerline.push(new THREE.Vector3(x, y, z));
-      if (i < 440) {
-        const a = i * 2, b = a + 2;
-        roadIndices.push(a, b, a + 1, b, b + 1, a + 1);
-      }
-    }
-    const roadGeometry = new THREE.BufferGeometry();
-    roadGeometry.setAttribute('position', new THREE.Float32BufferAttribute(roadPositions, 3));
-    roadGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(roadUvs, 2));
-    roadGeometry.setIndex(roadIndices); roadGeometry.computeVertexNormals();
-    const asphalt = new THREE.Mesh(roadGeometry, new THREE.MeshStandardMaterial({
-      color: '#303638', roughness: .94, metalness: .015, side: THREE.DoubleSide
-    }));
-    asphalt.receiveShadow = true; asphalt.renderOrder = 2; world.add(asphalt); roadMeshes.push(asphalt);
-
-    // Solid edge lines and broken centre markings follow the same curved road spline.
-    const edgeMaterial = new THREE.MeshStandardMaterial({ color: '#ded9c8', roughness: .78 });
-    const centerMaterial = new THREE.MeshStandardMaterial({ color: '#e6dcb8', roughness: .8 });
-    const edgeLines: THREE.Vector3[][] = [[], []];
-    for (let i = 0; i < centerline.length; i++) {
-      const p = centerline[i], before = centerline[Math.max(0, i - 1)], after = centerline[Math.min(centerline.length - 1, i + 1)];
-      const tangent = new THREE.Vector2(after.x - before.x, after.z - before.z).normalize();
-      const nx = tangent.y, nz = -tangent.x;
-      edgeLines[0].push(new THREE.Vector3(p.x + nx * 6.35, p.y + .045, p.z + nz * 6.35));
-      edgeLines[1].push(new THREE.Vector3(p.x - nx * 6.35, p.y + .045, p.z - nz * 6.35));
-    }
-    for (const points of edgeLines) {
-      const line = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 880, .055, 5, false), edgeMaterial);
-      world.add(line);
-    }
-    for (let i = 12; i < centerline.length - 12; i += 20) {
-      const points = centerline.slice(i, i + 9).map(p => new THREE.Vector3(p.x, p.y + .05, p.z));
-      world.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 16, .045, 5, false), centerMaterial));
-    }
-
-    // Mountain-pass guardrails with regularly spaced steel posts.
-    const railMaterial = new THREE.MeshStandardMaterial({ color: '#8d9997', metalness: .68, roughness: .34 });
-    const postMaterial = new THREE.MeshStandardMaterial({ color: '#505b59', metalness: .5, roughness: .5 });
-    for (const side of [-1, 1]) {
-      const railPoints: THREE.Vector3[] = [];
-      for (let i = 0; i < centerline.length; i += 2) {
-        const p = centerline[i], before = centerline[Math.max(0, i - 1)], after = centerline[Math.min(centerline.length - 1, i + 1)];
-        const tangent = new THREE.Vector2(after.x - before.x, after.z - before.z).normalize();
-        const nx = tangent.y, nz = -tangent.x;
-        railPoints.push(new THREE.Vector3(p.x + nx * side * 7.45, p.y + 1.05, p.z + nz * side * 7.45));
-      }
-      world.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(railPoints), 880, .075, 7, false), railMaterial));
-      for (let i = 0; i < centerline.length; i += 12) {
-        const p = centerline[i], before = centerline[Math.max(0, i - 1)], after = centerline[Math.min(centerline.length - 1, i + 1)];
-        const tangent = new THREE.Vector2(after.x - before.x, after.z - before.z).normalize();
-        const nx = tangent.y, nz = -tangent.x;
-        const px = p.x + nx * side * 7.45, pz = p.z + nz * side * 7.45;
-        const post = new THREE.Mesh(new THREE.BoxGeometry(.085, .92, .085), postMaterial);
-        post.position.set(px, p.y + .46, pz); post.castShadow = true; world.add(post);
-      }
+  const road = new THREE.CatmullRomCurve3(pathPoints, false, 'centripetal');
+  const roadPositions: number[] = [], roadUvs: number[] = [], roadIndices: number[] = [];
+  const samples = 1500, halfWidth = 6.5;
+  for (let i = 0; i <= samples; i++) {
+    const t = i / samples, p = road.getPointAt(t), tangent = road.getTangentAt(t);
+    const nx = tangent.z, nz = -tangent.x;
+    const bank = THREE.MathUtils.clamp((tangent.x * .12), -.055, .055);
+    const y = heightAt(p.x, p.z) + .42;
+    roadPositions.push(p.x + nx * halfWidth, y + bank * halfWidth, p.z + nz * halfWidth);
+    roadPositions.push(p.x - nx * halfWidth, y - bank * halfWidth, p.z - nz * halfWidth);
+    roadUvs.push(0, t * 95, 1, t * 95);
+    if (i < samples) {
+      const a = i * 2, b = a + 2;
+      roadIndices.push(a, a + 1, b, a + 1, b + 1, b);
     }
   }
+  const roadGeo = new THREE.BufferGeometry();
+  roadGeo.setAttribute('position', new THREE.Float32BufferAttribute(roadPositions, 3));
+  roadGeo.setAttribute('uv', new THREE.Float32BufferAttribute(roadUvs, 2));
+  roadGeo.setIndex(roadIndices); roadGeo.computeVertexNormals();
+  const roadMat = new THREE.MeshStandardMaterial({ color: '#343b3c', roughness: .82, metalness: .025, side: THREE.DoubleSide });
+  const asphalt = new THREE.Mesh(roadGeo, roadMat); asphalt.receiveShadow = true; asphalt.castShadow = true; scene.add(asphalt);
 
-  // Rotate the real map so the nearest mapped road segment runs along the driving axis.
-  const angle = Math.atan2(-roadHeading.x, roadHeading.y);
-  world.rotation.y = angle;
-  const shifted = closestPoint.applyAxisAngle(new THREE.Vector3(0, 1, 0), angle);
-  world.position.set(-shifted.x, -closestElevation, -shifted.z);
-  scene.add(world);
-  // Add dense roadside vegetation and rural structures after map alignment, so they follow the road axis.
-  createForest(scene);
-  createCity(scene);
+  // Road shoulders, continuous edge lines, dashed centreline and mountain guardrails.
+  const edgeMat = new THREE.MeshStandardMaterial({ color: '#e1dfd1', roughness: .7 });
+  const centerMat = new THREE.MeshStandardMaterial({ color: '#e6d8b5', roughness: .75 });
+  const railMat = new THREE.MeshStandardMaterial({ color: '#929d9c', metalness: .7, roughness: .32 });
+  const postMat = new THREE.MeshStandardMaterial({ color: '#46514f', metalness: .45, roughness: .55 });
+  const edges: THREE.Vector3[][] = [[], []], rails: THREE.Vector3[][] = [[], []];
+  for (let i = 0; i <= samples; i += 1) {
+    const t = i / samples, p = road.getPointAt(t), tangent = road.getTangentAt(t);
+    const nx = tangent.z, nz = -tangent.x, y = heightAt(p.x, p.z) + .49;
+    for (let side = 0; side < 2; side++) {
+      const sign = side === 0 ? 1 : -1;
+      edges[side].push(new THREE.Vector3(p.x + nx * sign * 6.12, y, p.z + nz * sign * 6.12));
+      rails[side].push(new THREE.Vector3(p.x + nx * sign * 7.65, y + 1.12, p.z + nz * sign * 7.65));
+    }
+    if (i % 18 === 0 && i < samples) {
+      const dash = new THREE.Mesh(new THREE.BoxGeometry(.14, .035, 5.4), centerMat);
+      dash.position.set(p.x, y + .035, p.z); dash.rotation.y = Math.atan2(tangent.x, tangent.z); scene.add(dash);
+    }
+  }
+  for (const points of edges) scene.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), samples, .065, 6, false), edgeMat));
+  for (const points of rails) {
+    scene.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), samples, .095, 8, false), railMat));
+    for (let i = 0; i < points.length; i += 28) {
+      const p = points[i], post = new THREE.Mesh(new THREE.BoxGeometry(.09, 1.08, .09), postMat);
+      post.position.set(p.x, p.y - .55, p.z); post.castShadow = true; scene.add(post);
+    }
+  }
+  addForest(scene, road, heightAt);
+
+  // Natural low grass and rough roadside verges fill the transition from asphalt to forest.
+  const grassGeo = new THREE.ConeGeometry(.13, 1.0, 5);
+  const grassMat = new THREE.MeshStandardMaterial({ color: '#68734d', roughness: 1 });
+  const grass = new THREE.InstancedMesh(grassGeo, grassMat, 4800);
+  const dummy = new THREE.Object3D();
+  let seed = 3391;
+  const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  for (let i = 0; i < 4800; i++) {
+    const t = random(), p = road.getPointAt(t), tangent = road.getTangentAt(t);
+    const side = random() > .5 ? 1 : -1, d = 7 + random() * 12;
+    const x = p.x + tangent.z * side * d, z = p.z - tangent.x * side * d, h = .25 + random() * .85;
+    dummy.position.set(x, heightAt(x, z) + h * .42, z);
+    dummy.scale.set(.5 + random() * .6, h, .5 + random() * .6); dummy.rotation.y = random() * 6; dummy.updateMatrix();
+    grass.setMatrixAt(i, dummy.matrix);
+  }
+  grass.receiveShadow = true; scene.add(grass);
 
   const attribution = document.createElement('div');
-  attribution.textContent = 'Imagery © Esri · Elevation © AWS Terrain Tiles · Map data © OpenStreetMap contributors';
+  attribution.textContent = elevation ? 'Terrain elevation © AWS Terrain Tiles · Hakone, Kanagawa, Japan' : 'Procedural mountain fallback · Hakone, Kanagawa, Japan';
   attribution.style.cssText = 'position:fixed;right:10px;bottom:8px;z-index:20;padding:5px 8px;background:#061116b8;color:#d8e4df;font:10px Manrope,Arial,sans-serif;letter-spacing:.02em;pointer-events:none';
   document.body.appendChild(attribution);
-  return { terrain, roads: roadMeshes, baseHeight, center: CENTER, attribution, world };
+  return { terrain, road: asphalt, baseHeight: heightAt(0, 0), center: CENTER, attribution };
 }
