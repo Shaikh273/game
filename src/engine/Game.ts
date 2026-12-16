@@ -23,6 +23,8 @@ export class MeridianGame {
   private paused = false;
   private animation = 0;
   private wheelGroups: THREE.Group[] = [];
+  private frontWheels: THREE.Group[] = [];
+  private brakeLightMaterial?: THREE.MeshStandardMaterial;
   private traffic: THREE.Group[] = [];
   private elapsed = 0;
   private effects!: WorldEffects;
@@ -79,6 +81,8 @@ export class MeridianGame {
     this.car.position.set(0, 0.02, 5.2);
     this.scene.add(this.car);
     this.wheelGroups = this.car.userData.wheels ?? [];
+    this.frontWheels = this.car.userData.frontWheels ?? [];
+    this.brakeLightMaterial = this.car.userData.taillightMaterial;
     this.updateAtmosphere();
   }
 
@@ -167,6 +171,8 @@ export class MeridianGame {
       vehicle.position.z = ((z + 560) % 1120 + 1120) % 1120 - 560;
     }
     for (const wheel of this.wheelGroups) wheel.rotation.x -= this.speed * dt * 0.12;
+    for (const wheel of this.frontWheels) wheel.rotation.y = -this.steering * .34;
+    if (this.brakeLightMaterial) this.brakeLightMaterial.emissiveIntensity = brake || handbrake ? 5.2 : 2.4;
     const offset = this.cameraMode === 0 ? new THREE.Vector3(0, 3.35, 8.6)
       : this.cameraMode === 1 ? new THREE.Vector3(0, 1.42, -0.05)
       : new THREE.Vector3(0, 7.2, 13.5);
