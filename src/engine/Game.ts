@@ -2,6 +2,11 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { createForest } from '../environment/Forest';
 import { createRoad } from '../environment/Road';
 import { createCar } from '../vehicles/Car';
@@ -14,6 +19,8 @@ import { createRoadCurve } from '../environment/Road';
 
 export class MeridianGame {
   private renderer: THREE.WebGLRenderer;
+  private composer: EffectComposer;
+  private bloom: UnrealBloomPass;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(48, 1, 0.1, 10000);
   private sky!: Sky;
@@ -52,7 +59,14 @@ export class MeridianGame {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.18;
+    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.useLegacyLights = false;
+    this.composer = new EffectComposer(this.renderer);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.22, 0.32, 0.84);
+    this.composer.addPass(this.bloom);
+    this.composer.addPass(new SMAAPass(window.innerWidth * Math.min(window.devicePixelRatio, 1.6), window.innerHeight * Math.min(window.devicePixelRatio, 1.6)));
+    this.composer.addPass(new OutputPass());
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.6));
@@ -162,8 +176,12 @@ export class MeridianGame {
   private resize = () => {
     const w = window.innerWidth, h = window.innerHeight;
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+    const pixelRatio = Math.min(window.devicePixelRatio, 1.7) * this.quality;
+    this.renderer.setPixelRatio(pixelRatio);
     this.renderer.setSize(w, h, false);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.7) * this.quality);
+    this.composer.setPixelRatio(pixelRatio);
+    this.composer.setSize(w, h);
+    this.bloom.setSize(w, h);
   };
 
   setDriving(value: boolean) { this.driving = value; if (value) void this.audio.start(); else this.audio.stop(); }
@@ -222,9 +240,9 @@ export class MeridianGame {
 
   private updateAtmosphere() {
     const presets: Record<string, { sky: string; fog: string; density: number; exposure: number; sun: number }> = {
-      dusk: { sky: '#bba9ad', fog: '#87919a', density: 0.0018, exposure: 1.12, sun: 2.8 },
-      day: { sky: '#a4c5ce', fog: '#a4c5ce', density: 0.0012, exposure: 1.24, sun: 3.7 },
-      mist: { sky: '#a0aeaa', fog: '#a0aeaa', density: 0.0045, exposure: 1.05, sun: 1.7 }
+      dusk: { sky: '#bba9ad', fog: '#87919a', density: 0.00135, exposure: 1.08, sun: 2.8 },
+      day: { sky: '#a4c5ce', fog: '#a4c5ce', density: 0.0009, exposure: 1.12, sun: 3.7 },
+      mist: { sky: '#a0aeaa', fog: '#a0aeaa', density: 0.0032, exposure: 1.02, sun: 1.7 }
     };
     const p = presets[this.atmosphere] ?? presets.dusk;
     this.scene.background = new THREE.Color(p.sky);
@@ -239,7 +257,7 @@ export class MeridianGame {
     this.animation = requestAnimationFrame(this.animate);
     const dt = Math.min(this.clock.getDelta(), 0.04);
     if (!this.paused) this.update(dt);
-    this.renderer.render(this.scene, this.camera);
+    this.composer.render();
   };
 
   private update(dt: number) {
@@ -284,16 +302,16 @@ export class MeridianGame {
       vehicle.rotation.y = Math.atan2(tangent.x, tangent.z) + (data.direction < 0 ? Math.PI : 0);
     }
 
-    const offset = this.cameraMode === 0 ? new THREE.Vector3(0, 2.55, 6.2)
+    const offset = this.cameraMode === 0 ? new THREE.Vector3(0, 3.05, 8.0)
       : this.cameraMode === 1 ? new THREE.Vector3(0, 1.28, -0.05)
-      : new THREE.Vector3(0, 6.8, 11.5);
+      : new THREE.Vector3(0, 8.2, 13.5);
     offset.applyQuaternion(this.car.quaternion);
     const target = this.car.position.clone().add(offset);
-    this.camera.position.lerp(target, 1 - Math.exp(-6.5 * dt));
+    this.camera.position.lerp(target, 1 - Math.exp(-5.2 * dt));
     const speedFov = this.baseFov + THREE.MathUtils.clamp(Math.abs(this.speed) / 220, 0, 1) * 8;
     this.camera.fov = THREE.MathUtils.damp(this.camera.fov, speedFov, 3.5, dt);
     this.camera.updateProjectionMatrix();
-    const lookOffset = this.cameraMode === 1 ? new THREE.Vector3(0, 0.0, -16) : new THREE.Vector3(0, 0.25, -5.5);
+    const lookOffset = this.cameraMode === 1 ? new THREE.Vector3(0, 0.0, -16) : new THREE.Vector3(0, 0.38, -3.6);
     lookOffset.applyQuaternion(this.car.quaternion);
     this.camera.lookAt(this.car.position.clone().add(lookOffset));
     this.onSpeed(this.speed);
