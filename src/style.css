@@ -9,3 +9,16 @@
 h1{text-shadow:0 8px 42px rgba(0,0,0,.55)}
 .start-button{box-shadow:0 9px 35px rgba(125,224,190,.12)}
 @media(min-width:1400px){.menu{left:9%;}.topbar{left:6%;right:6%}}
+
+.touch-controls{display:none}
+@media(max-width:800px),(pointer:coarse){
+  .touch-controls{display:flex;position:absolute;left:18px;right:18px;bottom:76px;justify-content:space-between;align-items:flex-end;pointer-events:none}
+  .touch-steer,.touch-pedals{display:flex;gap:10px;align-items:center;pointer-events:auto}
+  .touch-controls button{width:58px;height:58px;border:1px solid #d7eee077;border-radius:50%;background:rgba(5,18,22,.62);backdrop-filter:blur(10px);color:#e9f5ef;font-size:26px;touch-action:none}
+  .touch-controls .touch-pedals{align-items:flex-end}
+  .touch-controls .touch-pedals button{width:72px;height:72px;font-size:8px;letter-spacing:.12em;font-weight:800}
+  .touch-controls .touch-accelerate{background:rgba(186,242,217,.88);color:#102521}
+  .touch-controls .touch-brake{width:60px;height:60px}
+  .drive-hint{display:none}
+  .speed{bottom:18px;right:20px}
+}
